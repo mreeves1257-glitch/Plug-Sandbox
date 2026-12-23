@@ -36,7 +36,9 @@ def _composer_gateway_ready(http_status, state):
     This verifies the gateway, not the availability of all instrument banks.
     """
     return (http_status == 200 and isinstance(state, dict)
-            and state.get("status") == "BRIDGE_READY")
+            and (state.get("status") == "BRIDGE_READY"
+                 or (state.get("status") == "COMPOSER_READY"
+                     and state.get("outbound_ready") is True)))
 
 
 
@@ -62,7 +64,7 @@ MAX_PANEL_REQUEST_BYTES = 16384
 
 
 def _genre_text(value):
-    # Slash, #, Unicode and ampersands are valid in the 55 official genre names.
+    # Slash, #, Unicode and ampersands are valid in official genre names.
     return (isinstance(value, str) and 0 < len(value) <= 120
             and value.strip() == value
             and not any(ord(char) < 32 or ord(char) == 127 for char in value))
@@ -241,6 +243,9 @@ class Handler(BaseHTTPRequestHandler):
                     "outbound_ready": False,
                     "error": str(exc),
                 })
+
+        if path == "/genres":
+            return self._proxy("GET", "/genres")
 
         if path.startswith("/audio/"):
             target = path
