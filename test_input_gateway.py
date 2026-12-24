@@ -109,8 +109,10 @@ class PlugContractTests(unittest.TestCase):
         intent = "  diagnostic user direction  "
         explicit = dict(base, genre="ROCK", delivery_requested=True, creative_intent=intent)
         self.assertEqual(plug._music_only_request(explicit), explicit)
+        autonomous = dict(base, delivery_requested=True)
+        self.assertEqual(plug._music_only_request(autonomous), autonomous)
         for injected in (
-            {"delivery_requested": True}, {"creative_intent": intent},
+            {"creative_intent": intent},
             {"delivery_requested": False, "creative_intent": intent},
             {"delivery_requested": 1, "creative_intent": intent},
             {"delivery_requested": True, "creative_intent": "  "},
@@ -187,13 +189,17 @@ class PlugContractTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
             self.assertEqual(CaptureComposer.calls[-1], ("/compose", explicit))
             for route in ("/plug", "/compose"):
-                for bad in (dict(payload, delivery_requested=True),
+                for bad in (dict(payload, delivery_requested=False),
                             dict(payload, creative_intent="diagnostic"),
                             dict(explicit, master_patch={"name": "replace"})):
                     with self.assertRaises(urllib.error.HTTPError) as blocked:
                         post(bad, route)
                     self.assertEqual(blocked.exception.code, 400)
             self.assertEqual(len(CaptureComposer.calls), 2)
+            autonomous = dict(payload, delivery_requested=True)
+            with post(autonomous) as response:
+                self.assertEqual(response.status, 200)
+            self.assertEqual(CaptureComposer.calls[-1], ("/compose", autonomous))
         finally:
             proxy.shutdown()
             upstream.shutdown()
