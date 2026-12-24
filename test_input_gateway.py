@@ -105,6 +105,23 @@ class PlugContractTests(unittest.TestCase):
             "requested_at": "2026-11-18T14:00:00.000Z",
         }
         self.assertEqual(plug._music_only_request(base), base)
+        # Diagnostic text is a user's instruction, not generated notes or audio.
+        intent = "  diagnostic user direction  "
+        explicit = dict(base, genre="ROCK", delivery_requested=True, creative_intent=intent)
+        self.assertEqual(plug._music_only_request(explicit), explicit)
+        for injected in (
+            {"delivery_requested": True}, {"creative_intent": intent},
+            {"delivery_requested": False, "creative_intent": intent},
+            {"delivery_requested": 1, "creative_intent": intent},
+            {"delivery_requested": True, "creative_intent": "  "},
+            {"delivery_requested": True, "creative_intent": {"file": "ACTIVE_MASTER.json"}},
+            {"delivery_requested": True, "creative_intent": "bad\x00input"},
+            {"delivery_requested": True, "creative_intent": intent, "seed": 9},
+            {"delivery_requested": True, "creative_intent": intent, "file": "ACTIVE_MASTER.json"},
+        ):
+            with self.subTest(explicit_invalid=injected):
+                with self.assertRaises(ValueError):
+                    plug._music_only_request(dict(base, **injected))
         for name in ("House", "Classical", "ROCK", "Afro-Latin / Afrobeats Fusion", "Chugg / #chugg", "Contemporary R&B"):
             self.assertEqual(plug._music_only_request(dict(base, genre=name))["genre"], name)
         for injected in (
@@ -165,6 +182,18 @@ class PlugContractTests(unittest.TestCase):
                 self.assertEqual(blocked.exception.code, 400)
                 self.assertIn("CONTROL_PANEL_UNAUTHORIZED_FIELD", blocked.exception.read().decode())
             self.assertEqual(len(CaptureComposer.calls), 1)
+            explicit = dict(payload, genre="ROCK", creative_intent="diagnostic user direction", delivery_requested=True)
+            with post(explicit) as response:
+                self.assertEqual(response.status, 200)
+            self.assertEqual(CaptureComposer.calls[-1], ("/compose", explicit))
+            for route in ("/plug", "/compose"):
+                for bad in (dict(payload, delivery_requested=True),
+                            dict(payload, creative_intent="diagnostic"),
+                            dict(explicit, master_patch={"name": "replace"})):
+                    with self.assertRaises(urllib.error.HTTPError) as blocked:
+                        post(bad, route)
+                    self.assertEqual(blocked.exception.code, 400)
+            self.assertEqual(len(CaptureComposer.calls), 2)
         finally:
             proxy.shutdown()
             upstream.shutdown()
@@ -172,6 +201,19 @@ class PlugContractTests(unittest.TestCase):
             upstream.server_close()
             plug.UPSTREAM = previous
 
+    def test_startup_selftest_never_submits_compose(self):
+        from unittest.mock import patch
+        import io
+        calls = []
+        class Reply(io.BytesIO):
+            status = 200
+        def fake_open(req, timeout):
+            calls.append((req.get_method(), req.full_url, req.data))
+            body = b'{"status":"COMPOSER_READY","outbound_ready":true}' if req.full_url.endswith("/health") else b'{"genre_count":87}'
+            return Reply(body)
+        with patch.dict("os.environ", {"PLUG_STARTUP_SELFTEST": "1"}), patch.object(plug, "UPSTREAM", "http://diagnostic.invalid"), patch.object(plug.time, "sleep"), patch.object(plug.urllib.request, "urlopen", side_effect=fake_open):
+            plug._startup_selftest()
+        self.assertEqual(calls, [("GET", "http://diagnostic.invalid/health", None), ("GET", "http://diagnostic.invalid/genres", None)])
 
 
 if __name__ == "__main__":
