@@ -139,11 +139,13 @@ def _music_only_request(payload):
     if "creative_intent" in payload or "delivery_requested" in payload:
         if payload.get("delivery_requested") is not True:
             raise ValueError("CONTROL_PANEL_EXPLICIT_DELIVERY_REQUIRED")
-        intent = payload.get("creative_intent")
-        if (not isinstance(intent, str) or not intent.strip()
-                or any(ord(c) < 32 and c not in "\t\r\n" or ord(c) == 127 for c in intent)):
-            raise ValueError("CONTROL_PANEL_CREATIVE_INTENT_INVALID")
-        safe["creative_intent"] = intent
+        if "creative_intent" in payload:
+            intent = payload["creative_intent"]
+            if (not isinstance(intent, str) or not intent.strip()
+                    or any((ord(c) < 32 and c not in "\t\r\n") or ord(c) == 127 for c in intent)):
+                raise ValueError("CONTROL_PANEL_CREATIVE_INTENT_INVALID")
+            safe["creative_intent"] = intent
+        # A genre-only request deliberately leaves musical choices to Brain.
         safe["delivery_requested"] = True
     return safe
 
