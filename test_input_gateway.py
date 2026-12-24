@@ -11,7 +11,7 @@ import input_gateway as plug
 class FakeComposer(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
-            payload = b'{"status":"BRIDGE_READY","audio_ready":false}'
+            payload = b'{"status":"COMPOSER_READY","outbound_ready":true,"audio_ready":false,"fallback_policy":"NO_SYNTHETIC_SUBSTITUTION"}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -52,8 +52,11 @@ class FakeComposer(BaseHTTPRequestHandler):
 
 
 class PlugContractTests(unittest.TestCase):
-    def test_only_documented_200_bridge_ready_counts(self):
-        self.assertTrue(plug._composer_gateway_ready(200, {"status": "BRIDGE_READY"}))
+    def test_only_current_gateway_contract_counts(self):
+        current = {"status": "COMPOSER_READY", "outbound_ready": True, "fallback_policy": "NO_SYNTHETIC_SUBSTITUTION"}
+        self.assertTrue(plug._composer_gateway_ready(200, current))
+        self.assertFalse(plug._composer_gateway_ready(200, {"status": "BRIDGE_READY"}))
+        self.assertFalse(plug._composer_gateway_ready(200, {"status": "COMPOSER_READY", "outbound_ready": True}))
         self.assertFalse(plug._composer_gateway_ready(404, {"status": "BRIDGE_READY"}))
         self.assertFalse(plug._composer_gateway_ready(200, {"status": "NOT_FOUND"}))
         self.assertFalse(plug._composer_gateway_ready(503, {"status": "BRIDGE_READY"}))
@@ -147,6 +150,16 @@ class PlugContractTests(unittest.TestCase):
         import urllib.error
         class CaptureComposer(FakeComposer):
             calls = []
+            legacy = False
+            def do_GET(self):
+                if type(self).legacy and self.path == "/health":
+                    body = b'{"status":"BRIDGE_READY","deployment":"ALL55_REASONING_WIRED","genre_count":55}'
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                super().do_GET()
             def do_POST(self):
                 type(self).calls.append((self.path, json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))))
                 body = b'{"status":"COMPOSITION_ACCEPTED"}'
@@ -200,6 +213,13 @@ class PlugContractTests(unittest.TestCase):
             with post(autonomous) as response:
                 self.assertEqual(response.status, 200)
             self.assertEqual(CaptureComposer.calls[-1], ("/compose", autonomous))
+            CaptureComposer.legacy = True
+            for route in ("/plug", "/compose"):
+                with self.assertRaises(urllib.error.HTTPError) as blocked:
+                    post(autonomous, route)
+                self.assertEqual(blocked.exception.code, 503)
+                self.assertIn("COMPOSER_CURRENT_GATEWAY_REQUIRED", blocked.exception.read().decode())
+            self.assertEqual(len(CaptureComposer.calls), 3)
         finally:
             proxy.shutdown()
             upstream.shutdown()
@@ -215,7 +235,7 @@ class PlugContractTests(unittest.TestCase):
             status = 200
         def fake_open(req, timeout):
             calls.append((req.get_method(), req.full_url, req.data))
-            body = b'{"status":"COMPOSER_READY","outbound_ready":true}' if req.full_url.endswith("/health") else b'{"genre_count":87}'
+            body = b'{"status":"COMPOSER_READY","outbound_ready":true,"fallback_policy":"NO_SYNTHETIC_SUBSTITUTION"}' if req.full_url.endswith("/health") else json.dumps({"genre_count":87,"genres":[{}]*87}).encode()
             return Reply(body)
         with patch.dict("os.environ", {"PLUG_STARTUP_SELFTEST": "1"}), patch.object(plug, "UPSTREAM", "http://diagnostic.invalid"), patch.object(plug.time, "sleep"), patch.object(plug.urllib.request, "urlopen", side_effect=fake_open):
             plug._startup_selftest()
