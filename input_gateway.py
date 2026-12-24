@@ -30,16 +30,25 @@ def upstream_url(path):
 
 
 def _composer_gateway_ready(http_status, state):
-    """Never mistake HTTP 404/redirect/HTML for Composer readiness.
-
-    The Composer's preserved /health route returns 200 and BRIDGE_READY.
-    This verifies the gateway, not the availability of all instrument banks.
-    """
+    """Recognize the current Master gateway contract, not November's bridge."""
     return (http_status == 200 and isinstance(state, dict)
-            and (state.get("status") == "BRIDGE_READY"
-                 or (state.get("status") == "COMPOSER_READY"
-                     and state.get("outbound_ready") is True)))
+            and state.get("status") == "COMPOSER_READY"
+            and state.get("outbound_ready") is True
+            and state.get("fallback_policy") == "NO_SYNTHETIC_SUBSTITUTION")
 
+
+def _upstream_health():
+    req = urllib.request.Request(upstream_url("/health"), method="GET")
+    try:
+        response = urllib.request.urlopen(req, timeout=10)
+    except urllib.error.HTTPError as exc:
+        response = exc
+    with response:
+        try:
+            state = json.loads(response.read().decode("utf-8"))
+        except (ValueError, UnicodeError):
+            state = {}
+        return response.status, state
 
 
 # No Control Panel path may update Composer files, genre packages, or master state.
@@ -220,42 +229,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/health":
-            if not UPSTREAM:
-                return self._json(503, {
-                    "interface_version": INTERFACE,
-                    "status": "COMPOSER_UPSTREAM_NOT_CONFIGURED",
-                    "inbound_ready": True,
-                    "outbound_ready": False,
-                })
-            try:
-                req = urllib.request.Request(upstream_url("/health"), method="GET")
-                try:
-                    response = urllib.request.urlopen(req, timeout=10)
-                except urllib.error.HTTPError as exc:
-                    response = exc
-                raw = response.read()
-                try:
-                    state = json.loads(raw.decode("utf-8"))
-                except Exception:
-                    state = {}
-                ready = _composer_gateway_ready(response.status, state)
-                return self._json(200 if ready else 503, {
-                    "interface_version": INTERFACE,
-                    "status": "COMPOSER_READY" if ready else "COMPOSER_UNAVAILABLE",
-                    "role": "PASS_THROUGH",
-                    "inbound_ready": True,
-                    "outbound_ready": ready,
-                    "upstream_status": response.status,
-                    "upstream": state,
-                })
-            except Exception as exc:
-                return self._json(503, {
-                    "interface_version": INTERFACE,
-                    "status": "COMPOSER_UNAVAILABLE",
-                    "inbound_ready": True,
-                    "outbound_ready": False,
-                    "error": str(exc),
-                })
+            return self.do_GET_health()
 
         if path == "/genres":
             return self._proxy("GET", "/genres")
@@ -296,6 +270,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("INTERFACE_VERSION_INVALID")
                 return self.do_GET_health()
             safe_payload = _music_only_request(payload)
+            # Never send a creation request into the known obsolete bridge.
+            try:
+                status, state = _upstream_health()
+            except Exception:
+                return self._json(503, {"status": "COMPOSER_UNAVAILABLE", "outbound_ready": False})
+            if not _composer_gateway_ready(status, state):
+                return self._json(503, {"status": "COMPOSER_CURRENT_GATEWAY_REQUIRED", "outbound_ready": False})
+
             body = json.dumps(safe_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
             print(f"PLUG REQUEST path={path} request_id={safe_payload['request_id']} genre={safe_payload['genre']} command=compose", flush=True)
             return self._proxy(
@@ -316,24 +298,15 @@ class Handler(BaseHTTPRequestHandler):
                 "outbound_ready": False,
             })
         try:
-            req = urllib.request.Request(upstream_url("/health"), method="GET")
-            try:
-                response = urllib.request.urlopen(req, timeout=10)
-            except urllib.error.HTTPError as exc:
-                response = exc
-            raw = response.read()
-            try:
-                state = json.loads(raw.decode("utf-8"))
-            except Exception:
-                state = {}
-            ready = _composer_gateway_ready(response.status, state)
+            status, state = _upstream_health()
+            ready = _composer_gateway_ready(status, state)
             return self._json(200 if ready else 503, {
                 "interface_version": INTERFACE,
                 "status": "COMPOSER_READY" if ready else "COMPOSER_UNAVAILABLE",
                 "role": "PASS_THROUGH",
                 "inbound_ready": True,
                 "outbound_ready": ready,
-                "upstream_status": response.status,
+                "upstream_status": status,
                 "upstream": state,
             })
         except Exception as exc:
@@ -368,7 +341,9 @@ def _startup_selftest():
                     ready = _composer_gateway_ready(response.status, state)
                     print(f"PLUG SELFTEST path={path} status={response.status} gateway_ready={ready}", flush=True)
                 else:
-                    print(f"PLUG SELFTEST path={path} status={response.status} genre_count={state.get('genre_count')}", flush=True)
+                    count = state.get("genre_count")
+                    catalog_ready = response.status == 200 and count == 87 and isinstance(state.get("genres"), list) and len(state["genres"]) == count
+                    print(f"PLUG SELFTEST path={path} status={response.status} genre_count={count} catalog_ready={catalog_ready}", flush=True)
         except Exception as exc:
             print(f"PLUG SELFTEST ERROR path={path} error={exc}", flush=True)
 
