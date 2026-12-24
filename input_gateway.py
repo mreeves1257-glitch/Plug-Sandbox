@@ -48,7 +48,7 @@ PANEL_FIELDS = frozenset({
     "interface_version", "request_id", "source", "music_engine",
     "destination", "entry_path", "command", "execute", "target",
     "mode", "genre", "portal3_route", "tuning_reference_hz",
-    "requested_at", "controlled_input",
+    "requested_at", "controlled_input", "creative_intent", "delivery_requested",
 })
 PANEL_FIXED = {
     "interface_version": INTERFACE,
@@ -134,6 +134,17 @@ def _music_only_request(payload):
         safe[key] = payload[key]
     if "controlled_input" in payload:
         safe["controlled_input"] = _checked_controlled_input(payload["controlled_input"])
+    # Current Master owns intent interpretation. Relay explicit user direction
+    # unchanged, never fabricate creative intent or infer delivery permission.
+    if "creative_intent" in payload or "delivery_requested" in payload:
+        if payload.get("delivery_requested") is not True:
+            raise ValueError("CONTROL_PANEL_EXPLICIT_DELIVERY_REQUIRED")
+        intent = payload.get("creative_intent")
+        if (not isinstance(intent, str) or not intent.strip()
+                or any(ord(c) < 32 and c not in "\t\r\n" or ord(c) == 127 for c in intent)):
+            raise ValueError("CONTROL_PANEL_CREATIVE_INTENT_INVALID")
+        safe["creative_intent"] = intent
+        safe["delivery_requested"] = True
     return safe
 
 
@@ -340,38 +351,25 @@ def _startup_selftest():
     if os.environ.get("PLUG_STARTUP_SELFTEST", "").strip() != "1":
         return
     time.sleep(2)
-    payload = {
-        "interface_version": INTERFACE,
-        "request_id": "plug-selftest-" + str(int(time.time())),
-        "source": "Plug Self Test",
-        "music_engine": "AI_COMPOSITION",
-        "destination": "AI Composition - Sandbox",
-        "entry_path": "/plug",
-        "command": "compose",
-        "execute": "AICompositionEngine.run",
-        "target": "INTERNAL",
-        "mode": "normal",
-        "genre": "ROCK",
-        "portal3_route": "MUSIC",
-        "tuning_reference_hz": 440,
-    }
-    body = json.dumps(payload).encode("utf-8")
-    try:
-        req = urllib.request.Request(
-            upstream_url("/compose"),
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+    # Startup checks are transport/readiness only. Never ask the Composer
+    # to create music on service startup or invent a creative request.
+    for path in ("/health", "/genres"):
         try:
-            response = urllib.request.urlopen(req, timeout=TIMEOUT)
-        except urllib.error.HTTPError as exc:
-            response = exc
-        raw = response.read()
-        preview = raw[:8000].decode("utf-8", errors="replace")
-        print(f"PLUG SELFTEST upstream={UPSTREAM} status={response.status} body={preview}", flush=True)
-    except Exception as exc:
-        print(f"PLUG SELFTEST ERROR upstream={UPSTREAM or 'UNSET'} error={exc}", flush=True)
+            req = urllib.request.Request(upstream_url(path), method="GET")
+            try:
+                response = urllib.request.urlopen(req, timeout=min(TIMEOUT, 10))
+            except urllib.error.HTTPError as exc:
+                response = exc
+            with response:
+                state = json.loads(response.read().decode("utf-8"))
+                if path == "/health":
+                    ready = _composer_gateway_ready(response.status, state)
+                    print(f"PLUG SELFTEST path={path} status={response.status} gateway_ready={ready}", flush=True)
+                else:
+                    print(f"PLUG SELFTEST path={path} status={response.status} genre_count={state.get('genre_count')}", flush=True)
+        except Exception as exc:
+            print(f"PLUG SELFTEST ERROR path={path} error={exc}", flush=True)
+
 
 
 def serve(host=HOST, port=PORT):
