@@ -105,6 +105,10 @@ class PlugContractTests(unittest.TestCase):
             "requested_at": "2026-11-18T14:00:00.000Z",
         }
         self.assertEqual(plug._music_only_request(base), base)
+        self.assertEqual(plug._music_only_request(dict(base, delivery_requested=True)), dict(base, delivery_requested=True))
+        for invalid_delivery in (False, 1, "true", None):
+            with self.assertRaises(ValueError):
+                plug._music_only_request(dict(base, delivery_requested=invalid_delivery))
         for name in ("House", "Classical", "ROCK", "Afro-Latin / Afrobeats Fusion", "Chugg / #chugg", "Contemporary R&B"):
             self.assertEqual(plug._music_only_request(dict(base, genre=name))["genre"], name)
         for injected in (
