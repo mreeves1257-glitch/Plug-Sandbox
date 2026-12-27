@@ -49,7 +49,7 @@ PANEL_FIELDS = frozenset({
     "interface_version", "request_id", "source", "music_engine",
     "destination", "entry_path", "command", "execute", "target",
     "mode", "genre", "portal3_route", "tuning_reference_hz",
-    "requested_at", "controlled_input",
+    "requested_at", "controlled_input", "delivery_requested",
 })
 PANEL_FIXED = {
     "interface_version": INTERFACE,
@@ -138,6 +138,10 @@ def _music_only_request(payload):
         safe[key] = payload[key]
     if "controlled_input" in payload:
         safe["controlled_input"] = _checked_controlled_input(payload["controlled_input"])
+    if "delivery_requested" in payload:
+        if payload["delivery_requested"] is not True:
+            raise ValueError("CONTROL_PANEL_DELIVERY_INVALID")
+        safe["delivery_requested"] = True
     return safe
 
 
