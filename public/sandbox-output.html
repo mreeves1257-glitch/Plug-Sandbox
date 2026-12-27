@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sandbox Output</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#121719;color:#e6eceb}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1500px;padding:24px}header{border-bottom:1px solid #39474a;padding-bottom:20px}h1{font-size:2rem;margin:0;color:#b8e5d4}h2{font-size:1.15rem;margin:0 0 12px}p{line-height:1.5}.muted,small{color:#a8b8b8}.panel,.channel{background:#1c2528;border:1px solid #38484b;border-radius:14px;padding:16px;margin:16px 0}
+.toolbar,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button,select,input[type=text],.file{font:inherit;border:1px solid #526669;border-radius:8px;background:#273438;color:inherit;padding:9px 13px}button,.file{cursor:pointer}button:hover,.file:hover{background:#35484c}button:disabled{opacity:.45;cursor:default}.primary{background:#b8e5d4;color:#132622;font-weight:650}.file input{display:none}input[type=range]{accent-color:#9edbc3;width:100%;min-width:65px}label{display:block}.channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px}.channel{margin:0;min-width:0}.channel h3{font-size:1.05rem;overflow-wrap:anywhere;margin:0 0 10px}.control{margin:12px 0}.control label{display:flex;justify-content:space-between;gap:6px;font-size:.9rem}.value{font-variant-numeric:tabular-nums;color:#b8e5d4}.active{background:#b8e5d4;color:#132622}.eq{border-top:1px solid #38484b;padding-top:10px;margin-top:12px}.empty{border:1px dashed #526669;border-radius:12px;padding:24px;color:#a8b8b8}#status{min-height:1.5em;overflow-wrap:anywhere}.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#seek{flex:1;min-width:140px}.danger{color:#ffb8aa}.tag{font-size:.75rem;letter-spacing:.08em;color:#9edbc3}
+.meter{height:9px;background:#101819;border:1px solid #405155;border-radius:5px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#80c9a9,#e4c56a 82%,#ed776b);transition:width .08s linear}.meterLabel{display:flex;justify-content:space-between;font-size:.78rem;color:#a8b8b8;margin:8px 0 4px}
+</style></head><body>
+<header><div class="tag">STANDALONE AUDIO WORKSPACE</div><h1>Sandbox Output</h1><p class="muted">Mixer, equalizer and reverb for independent instrument tracks.</p></header>
+<section class="panel" aria-label="Composer handoff"><h2>Signal path</h2>
+<p><strong>Composer → Individual tracks → EQ / Spectral → Mixer → Reverb → 3D → Final audio</strong></p>
+<p class="muted">Each instrument stays separate through its controls and final 3D placement. The final stereo mix is rendered from those spatial channels. Receive a completed Composer job through the Plug, or import a handoff file manually.</p></section>
+<!-- Separate external component. Receive only completed Mouth handoffs via
+the existing Plug. Rendering and Master authority remain in the Composer. -->
+<section class="panel"><h2>Tracks &amp; playback</h2>
+<div class="toolbar"><label class="file">＋ Add instrument tracks<input id="files" type="file" accept="audio/*,.wav,.flac,.aiff,.aif" multiple></label>
+<label class="file">Import handoff folder<input id="handoff" type="file" webkitdirectory multiple></label>
+<label class="file">Import Composer ZIP<input id="handoffZip" type="file" accept=".zip,application/zip"></label>
+<label>Composer job <input type="text" id="composerJob" placeholder="Job ID" autocomplete="off" maxlength="32"></label>
+<button id="receiveComposer" type="button">Receive Composer tracks</button>
+<button id="cancelReceive" type="button" disabled>Cancel receive</button>
+<button class="primary" id="play" disabled>Play</button><button id="stop" disabled>Stop</button>
+<button id="compare" aria-pressed="false" disabled>A/B · Original</button>
+<button id="export" disabled>Export mix WAV</button><button id="stems" disabled>Export individual tracks ZIP</button></div>
+<p class="muted">Import one audio file per instrument. Export each source track from the same start time so they stay aligned.</p>
+<div class="row"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="0" step=".01" value="0" disabled aria-label="Playback position"><span id="length">0:00</span></div>
+<div class="control"><label>Master output <span id="masterRead" class="value">−∞ dB</span></label><div class="meter"><i id="masterMeter"></i></div>
+<div class="row"><span>Held sample peak <strong id="peakHold" class="value">−∞ dBFS</strong></span>
+<span id="clipFlag" class="tag" role="status">No clip detected</span><button id="resetPeak">Reset peak</button></div>
+<small>Playback meters sample the signal periodically and may miss very short peaks.</small></div>
+<div id="status" role="status" class="muted">Ready. Add tracks to begin.</div></section>
+<section class="panel"><h2>Reverb &amp; master output</h2><div class="settings">
+<label>Reverb character<select id="room"><option>Room</option><option>Hall</option><option>Cathedral</option><option>Chamber</option><option>Plate</option><option>Ambient</option><option>Gated</option><option>Spring</option></select></label>
+<div id="globalControls"></div></div><p class="muted"><label><input type="checkbox" id="bypass"> Bypass reverb</label> Each channel has its own reverb send. Room characters are synthetic approximations.</p></section>
+<section><h2>Instrument channels</h2><div id="channels" class="channels"></div><div id="empty" class="empty">No tracks loaded. Each imported file becomes its own channel.</div></section>
+<section class="panel"><h2>Export settings</h2><div class="settings">
+<label>Sample rate<select id="rate"><option value="44100">44.1 kHz</option><option value="48000" selected>48 kHz</option><option value="96000">96 kHz</option></select></label>
+<label>WAV format<select id="bits"><option value="16">16-bit PCM</option><option value="24" selected>24-bit PCM</option><option value="32">32-bit float</option></select></label>
+</div><p class="muted">Individual track exports include their final 3D position, EQ, volume and reverb. They share a start time and export gain. Track export includes every channel regardless of mute or solo.</p></section>
+<section class="panel"><h2>Audio self-test</h2><div class="toolbar"><button id="testAudio">Run audio self-test</button></div>
+<p class="muted">Checks audio routing and export encoding with silent offline test signals. Your tracks and settings stay unchanged.</p>
+<pre id="testResults" role="status" class="muted" style="white-space:pre-wrap">Not run yet.</pre></section>
+<section class="panel"><h2>Mix settings</h2><div class="toolbar"><button id="save">Save settings JSON</button><label class="file">Load settings JSON<input id="load" type="file" accept=".json,application/json"></label></div><p class="muted">Settings contain channel names and controls. Keep the original audio files to reopen a mix.</p></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const tracks=[];
+let ctx=null, graph=null, playing=false, offset=0, started=0, animation=0, busy=false, original=false;
+let heldPeak=-Infinity,clipDetected=false;
+function peakHistory(previous,level){
+ return {peak:Math.max(previous.peak,level),clipped:previous.clipped||level>=0};
+}
+function paintPeakHistory(){
+ $('peakHold').textContent=Number.isFinite(heldPeak)?heldPeak.toFixed(1)+' dBFS':'−∞ dBFS';
+ $('clipFlag').textContent=clipDetected?'Clip detected':'No clip detected';
+ $('clipFlag').classList.toggle('danger',clipDetected);
+}
+$('resetPeak').onclick=()=>{heldPeak=-Infinity;clipDetected=false;paintPeakHistory()};
+const state={room:'Room',decay:1.2,master:-3,bypass:false};
+const presets={Room:.65,Hall:1.8,Cathedral:3.8,Chamber:1.1,Plate:1.5,Ambient:3.2,Gated:.45,Spring:1.25};
+const db=v=>Math.pow(10,v/20);
+const duration=()=>tracks.reduce((m,t)=>Math.max(m,t.buffer.duration),0);
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function status(s){$('status').textContent=s}
+function audio(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();return ctx}
+function ctl(parent,label,min,max,step,value,unit,fn,precise=false){
+ const wrap=document.createElement('div');wrap.className='control';
+ const l=document.createElement('label');l.append(document.createTextNode(label));
+ const v=document.createElement('span');v.className='value';l.append(v);
+ const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;input.value=value;input.setAttribute('aria-label',label);
+ let number=null;
+ const show=()=>{v.textContent=Number(input.value).toFixed(step<1?1:0)+unit;if(number)number.value=input.value};
+ if(precise){
+  number=document.createElement('input');number.type='number';number.min=min;number.max=max;number.step=step;
+  number.setAttribute('aria-label',label+' numeric value');number.style.cssText='width:76px;background:#273438;color:inherit;border:1px solid #526669;border-radius:6px;padding:5px';
+  number.onchange=()=>{
+   const n=number.valueAsNumber;
+   if(Number.isFinite(n)){input.value=Math.max(min,Math.min(max,n));show();fn(Number(input.value))}
+   else show();
+  };
+ }
+ show();input.oninput=()=>{show();fn(Number(input.value))};wrap.append(l,input);if(number)wrap.append(number);parent.append(wrap);
+ return {set:n=>{input.value=n;show()}};
+}
+const decayCtl=ctl($('globalControls'),'Decay',.2,5,.1,state.decay,' s',v=>{state.decay=v;refreshReverb()});
+const masterCtl=ctl($('globalControls'),'Master',-30,0,.5,state.master,' dB',v=>{state.master=v;update()},true);
+$('room').onchange=()=>{state.room=$('room').value;state.decay=presets[state.room];decayCtl.set(state.decay);refreshReverb()};
+$('bypass').onchange=()=>{state.bypass=$('bypass').checked;update()};
+function impulse(c,config=state){
+ // Synthetic stereo impulse responses. Times are seconds, independent of sample rate.
+ const profiles={
+  Room:{predelay:.006, taps:[.011,.019,.028,.043], damp:.56, spread:.42},
+  Hall:{predelay:.018, taps:[.031,.047,.069,.093], damp:.43, spread:.67},
+  Cathedral:{predelay:.04, taps:[.063,.096,.137,.19], damp:.34, spread:.76},
+  Chamber:{predelay:.009, taps:[.016,.027,.039,.057,.071], damp:.48, spread:.54},
+  Plate:{predelay:.004, taps:[.009,.014,.022,.033], damp:.72, spread:.71},
+  Ambient:{predelay:.028, taps:[.054,.088,.14,.22], damp:.29, spread:.82},
+  Gated:{predelay:.008, taps:[.014,.024,.038,.052], damp:.62, spread:.58},
+  Spring:{predelay:.012, taps:[.019,.032,.049,.073], damp:.52, spread:.37}
+ };
+ const p=profiles[config.room]||profiles.Room;
+ const decay=Math.max(.2,config.decay), rate=c.sampleRate;
+ const length=Math.ceil(rate*(decay+p.predelay));
+ const buffer=c.createBuffer(2,length,rate);
+ let seed=2931;
+ const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1};
+ const shared=new Float32Array(length);
+ for(let i=0;i<length;i++)shared[i]=noise();
+ for(let ch=0;ch<2;ch++){
+  const d=buffer.getChannelData(ch);let low=0;
+  const start=Math.round(rate*p.predelay);
+  for(let i=start;i<length;i++){
+   const t=(i-start)/rate, n=shared[i]*(1-p.spread)+noise()*p.spread;
+   low+=p.damp*(n-low);
+   const envelope=Math.exp(-6*t/decay);
+   let gate=1;
+   if(config.room==='Gated'){
+    const u=t/decay;
+    gate=Math.max(0,Math.min(1,(.8-u)/.035));
+   }
+   const tone=config.room==='Spring' ? .65*low+.24*Math.sin(2*Math.PI*740*t+ch*.6)*Math.exp(-2*t/decay) : low;
+   d[i]=.15*tone*envelope*gate;
+  }
+  p.taps.forEach((t,j)=>{
+   const index=Math.round(rate*(t+(ch ? .0007*(j+1) : 0)));
+   if(index<length)d[index]+=(j%2 ? -.24 : .34)*Math.exp(-2*t/decay);
+  });
+ }
+ return buffer;
+}
+function stereoMeter(c,input){
+ const split=c.createChannelSplitter(2);input.connect(split);
+ const meters=[c.createAnalyser(),c.createAnalyser()];
+ meters.forEach((m,i)=>{m.fftSize=1024;split.connect(m,i)});
+ return {meters,disconnect(){split.disconnect();meters.forEach(m=>m.disconnect())}};
+}
+function makeGraph(c,compare=false,isolated=null,items=tracks,config=state){
+ const master=c.createGain();master.gain.value=db(config.master);
+ const output=c.createGain();output.connect(c.destination);const outputMeter=stereoMeter(c,output);
+ const processed=c.createGain();processed.gain.value=compare?0:1;master.connect(processed);processed.connect(output);
+ const dry=c.createGain();dry.gain.value=compare?db(config.master):0;dry.connect(output);
+ const impulseBuffer=impulse(c,config);
+ const nodes=items.map(t=>{
+  const low=c.createBiquadFilter();low.type='lowshelf';low.frequency.value=180;
+  const mid=c.createBiquadFilter();mid.type='peaking';mid.frequency.value=1000;mid.Q.value=.8;
+  const high=c.createBiquadFilter();high.type='highshelf';high.frequency.value=5000;
+  const gain=c.createGain(),send=c.createGain(),wet=c.createConvolver();
+  wet.buffer=impulseBuffer;
+  const spatial=c.createPanner();spatial.panningModel='HRTF';spatial.distanceModel='inverse';
+  spatial.refDistance=1;spatial.rolloffFactor=1;spatial.maxDistance=10;
+  low.connect(mid);mid.connect(high);high.connect(gain);
+  gain.connect(spatial);gain.connect(send);send.connect(wet);wet.connect(spatial);
+  spatial.connect(master);const meter=stereoMeter(c,gain);
+  const spectrum=c.createAnalyser();spectrum.fftSize=2048;high.connect(spectrum);
+  return {low,mid,high,gain,send,wet,spatial,meter,spectrum};
+ });
+ const g={master,nodes,sources:[],output,outputMeter,processed,dry,isolated,compare,items,config};apply(g);return g;
+}
+function apply(g){
+ if(!g)return;g.master.gain.value=db(g.config.master);g.dry.gain.value=g.compare?db(g.config.master):0;
+ const anySolo=g.items.some(t=>t.solo);
+ g.items.forEach((t,i)=>{const n=g.nodes[i];if(!n)return;
+  const eqOn=!t.eqBypass;
+  n.low.gain.value=eqOn?t.low:0;n.mid.gain.value=eqOn?t.mid:0;n.high.gain.value=eqOn?t.high:0;
+  n.mid.frequency.value=t.midHz??1000;n.mid.Q.value=t.midQ??.8;
+  const az=(t.pan||0)/100*Math.PI/2,el=(t.elevation||0)*Math.PI/180;
+  const distance=1+(t.depth||0)/100*4;
+  n.spatial.positionX.value=distance*Math.sin(az)*Math.cos(el);
+  n.spatial.positionY.value=distance*Math.sin(el);
+  n.spatial.positionZ.value=-distance*Math.cos(az)*Math.cos(el);
+  const silent=g.isolated!==null?i!==g.isolated:(t.mute||(anySolo&&!t.solo));
+  n.gain.gain.value=silent?0:db(t.gain);
+  n.send.gain.value=g.config.bypass?0:t.wet/100;
+ });
+}
+function update(){apply(graph)}
+function refreshReverb(){if(graph&&ctx){const ir=impulse(ctx);graph.nodes.forEach(n=>{n.wet.buffer=ir})}update()}
+function sources(c,g,start){
+ g.items.forEach((t,i)=>{if(start>=t.buffer.duration||(g.isolated!==null&&g.isolated!==i))return;
+ const s=c.createBufferSource();s.buffer=t.buffer;s.connect(g.nodes[i].low);
+ if(g.isolated===null)s.connect(g.dry);
+ s.start(0,start);g.sources.push(s)});
+}
+function clearGraph(){
+ if(!graph)return;
+ graph.sources.forEach(s=>{try{s.stop()}catch{}s.disconnect()});
+ graph.nodes.forEach(n=>Object.values(n).forEach(x=>x.disconnect()));
+ graph.master.disconnect();graph.processed.disconnect();graph.dry.disconnect();graph.output.disconnect();graph.outputMeter.disconnect();graph=null;
+}
+function reverbTail(){
+ return original||state.bypass||!tracks.some(t=>t.wet>0&&!t.mute)?0:Math.min(6,state.decay+0.25);
+}
+function position(){return playing?Math.min(duration(),offset+ctx.currentTime-started):offset}
+function meterLevel(analyser){
+ let peak=0;
+ for(const m of analyser.meters){const a=new Float32Array(m.fftSize);m.getFloatTimeDomainData(a);
+  for(const v of a)peak=Math.max(peak,Math.abs(v));
+ }
+ return peak>0?20*Math.log10(peak):-Infinity;
+}
+function paintMeter(bar,read,level){
+ if(bar)bar.style.width=Math.max(0,Math.min(100,(level+60)/60*100))+'%';
+ if(read)read.textContent=Number.isFinite(level)?level.toFixed(1)+' dB':'−∞ dB';
+}
+function meters(){
+ if(!graph){paintMeter($('masterMeter'),$('masterRead'),-Infinity);return}
+ const masterLevel=meterLevel(graph.outputMeter);
+ paintMeter($('masterMeter'),$('masterRead'),masterLevel);
+ const history=peakHistory({peak:heldPeak,clipped:clipDetected},masterLevel);
+ heldPeak=history.peak;clipDetected=history.clipped;paintPeakHistory();
+ graph.nodes.forEach((n,i)=>{
+  paintMeter($('trackMeter'+i),$('trackRead'+i),original?-Infinity:meterLevel(n.meter));
+  const canvas=$('spectrum'+i);if(!canvas)return;
+  const ctx2=canvas.getContext('2d'),bins=new Uint8Array(n.spectrum.frequencyBinCount);
+  n.spectrum.getByteFrequencyData(bins);ctx2.clearRect(0,0,256,48);ctx2.fillStyle='#9edbc3';
+  for(let x=0;x<256;x+=4){const k=Math.max(1,Math.floor(Math.pow(bins.length-1,x/256)));
+   const h=bins[k]/255*46;ctx2.fillRect(x,48-h,3,h)}
+ });
+}
+function tick(){
+ meters();const pos=position();$('seek').value=pos;$('elapsed').textContent=fmt(pos);
+ if(playing&&offset+ctx.currentTime-started>=duration()+reverbTail()){pause();offset=0;$('seek').value=0;$('elapsed').textContent='0:00';return}
+ if(playing)animation=requestAnimationFrame(tick);
+}
+async function play(){
+ if(!tracks.length||playing||busy)return;
+ try{const c=audio();await c.resume();if(offset>=duration())offset=0;clearGraph();graph=makeGraph(c,original);sources(c,graph,offset);started=c.currentTime;playing=true;$('play').textContent='Pause';tick()}
+ catch(e){clearGraph();playing=false;status('Playback failed: '+e.message)}
+}
+function pause(){if(playing)offset=position();playing=false;cancelAnimationFrame(animation);clearGraph();$('play').textContent='Play'}
+$('play').onclick=()=>playing?pause():play();
+$('compare').onclick=()=>{
+ original=!original;$('compare').classList.toggle('active',original);
+ $('compare').setAttribute('aria-pressed',String(original));
+ $('compare').textContent=original?'A/B · Adjusted':'A/B · Original';
+ if(graph){graph.compare=original;graph.processed.gain.value=original?0:1;graph.dry.gain.value=original?db(state.master):0}
+};
+$('stop').onclick=()=>{pause();offset=0;tick()};
+$('seek').oninput=async()=>{const was=playing;pause();offset=Number($('seek').value);tick();if(was)await play()};
+function transport(){
+ const d=duration();$('seek').max=d;$('seek').disabled=!d;$('length').textContent=fmt(d);
+ $('play').disabled=!d;$('stop').disabled=!d;$('export').disabled=!d||busy;
+ $('stems').disabled=!d||busy;$('compare').disabled=!d;$('empty').hidden=!!tracks.length;
+ offset=Math.min(offset,d);tick();
+}
+function render(){
+ $('channels').textContent='';
+ tracks.forEach((t,i)=>{
+  const box=document.createElement('article');box.className='channel';
+  const h=document.createElement('h3');h.textContent=t.name;box.append(h);
+  const ml=document.createElement('div');ml.className='meterLabel';ml.append(document.createTextNode('Channel peak'));
+ const rd=document.createElement('span');rd.id='trackRead'+i;rd.textContent='−∞ dB';ml.append(rd);box.append(ml);
+ const mt=document.createElement('div');mt.className='meter';const mb=document.createElement('i');mb.id='trackMeter'+i;mt.append(mb);box.append(mt);
+ const row=document.createElement('div');row.className='row';box.append(row);
+  const mute=document.createElement('button'),solo=document.createElement('button'),remove=document.createElement('button');
+  mute.textContent='Mute';solo.textContent='Solo';remove.textContent='Remove';remove.className='danger';
+  function buttons(){mute.classList.toggle('active',t.mute);solo.classList.toggle('active',t.solo);mute.setAttribute('aria-pressed',t.mute);solo.setAttribute('aria-pressed',t.solo)}
+  buttons();mute.onclick=()=>{t.mute=!t.mute;buttons();update()};solo.onclick=()=>{t.solo=!t.solo;buttons();update()};
+  remove.onclick=()=>{pause();tracks.splice(i,1);render();transport()};row.append(mute,solo,remove);
+  const add=(parent,label,key,min,max,step,unit,precise=false)=>ctl(parent,label,min,max,step,t[key]??({midHz:1000,midQ:.8}[key]??0),unit,v=>{t[key]=v;update()},precise);
+  add(box,'Volume','gain',-60,6,.5,' dB',true);
+  const resetMix=document.createElement('button');resetMix.textContent='Reset channel mix';
+  resetMix.title='Reset volume, pan, reverb send, mute and solo. Keep EQ and 3D height and distance.';
+  resetMix.onclick=()=>{Object.assign(t,{gain:0,pan:0,wet:0,mute:false,solo:false});update();render()};
+  box.append(resetMix);
+  const eq=document.createElement('div');eq.className='eq';const title=document.createElement('strong');title.textContent='Equalizer';eq.append(title);box.append(eq);
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=48;
+  canvas.id='spectrum'+i;canvas.style.cssText='width:100%;height:48px;background:#101819';
+  canvas.setAttribute('aria-label','Live frequency spectrum after EQ');eq.append(canvas);
+  const eqRow=document.createElement('div');eqRow.className='row';eq.append(eqRow);
+  const eqToggle=document.createElement('button'),eqReset=document.createElement('button');
+  function syncEq(){eqToggle.textContent=t.eqBypass?'Enable EQ':'Bypass EQ';eqToggle.setAttribute('aria-pressed',String(!!t.eqBypass))}
+  syncEq();eqToggle.onclick=()=>{t.eqBypass=!t.eqBypass;syncEq();update()};
+  eqReset.textContent='Reset EQ';eqReset.onclick=()=>{
+   Object.assign(t,{low:0,mid:0,high:0,midHz:1000,midQ:.8,eqBypass:false});update();render();
+  };eqRow.append(eqToggle,eqReset);
+  add(eq,'Low shelf · 180 Hz','low',-12,12,.5,' dB');
+  add(eq,'Mid gain','mid',-12,12,.5,' dB');
+  add(eq,'Mid frequency','midHz',100,8000,50,' Hz');
+  add(eq,'Mid Q','midQ',.1,10,.1,'');
+  add(eq,'High shelf · 5 kHz','high',-12,12,.5,' dB');
+  add(box,'Reverb send','wet',0,100,1,'%');
+  const space=document.createElement('div');space.className='eq';
+  const st=document.createElement('strong');st.textContent='Final 3D position';space.append(st);box.append(space);
+  add(space,'Left / right','pan',-100,100,1,'%',true);
+  add(space,'Height','elevation',-60,60,1,'°');
+  add(space,'Distance','depth',0,100,1,'%');$('channels').append(box);
+ });
+}
+$('files').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';if(!files.length)return;
+ pause();const c=audio();let count=0;
+ for(const f of files){try{const buffer=await c.decodeAudioData(await f.arrayBuffer());
+ tracks.push({name:f.name.replace(/\.[^.]+$/,''),file:f.name,buffer,gain:0,pan:0,low:0,mid:0,high:0,wet:0,mute:false,solo:false});count++;
+ }catch{status('Could not decode '+f.name)}}
+ render();transport();if(count)status(count+' track(s) added. All start at 0:00.');
+};
+// Import a folder produced by sandbox_output_handoff.py. Validate before changing tracks.
+async function importHandoff(files,receipt=null,signal=null){
+ if(!files.length)return;
+ pause();
+ try{
+  const manifests=files.filter(f=>f.name==='handoff.json');
+  if(manifests.length!==1)throw Error('Select one handoff folder containing handoff.json.');
+  const manifest=manifests[0],prefix=manifest.webkitRelativePath.split('/').slice(0,-1).join('/');
+  const manifestBytes=await manifest.arrayBuffer();
+  if(receipt&&await digestHex(manifestBytes)!==receipt.manifest_sha256)throw Error('Manifest receipt checksum mismatch.');
+  const data=JSON.parse(new TextDecoder().decode(manifestBytes));
+  if(receipt&&(data.version!==2||data.tracks?.length!==receipt.track_count||files.length!==receipt.track_count+1))throw Error('Track count or handoff version mismatch.');
+
+  if(data.schema!=='sandbox-output-handoff'||![1,2].includes(data.version)||!Array.isArray(data.tracks)||!data.tracks.length)
+   throw Error('Unsupported handoff manifest.');
+  if(data.version===1&&(data.processing_declared_by_caller?.spatial_3d!=='complete'||data.processing_declared_by_caller?.spectral!=='complete'))
+   throw Error('Legacy handoff requires completed processing.');
+  if(data.version===2&&(data.processing?.spatial_3d!=='pending_final'||data.processing?.spectral!=='eq_in_sandbox'))
+   throw Error('Unsupported processing order.');
+  if(!crypto.subtle)throw Error('File verification requires a secure browser context.');
+  const c=audio(),pending=[],seen=new Set(),identities=new Set();
+  for(const t of data.tracks){
+   if(typeof t.instrument!=='string'||!t.instrument.trim()||t.start_frame!==0||
+      typeof t.file!=='string'||t.file.includes('/')||t.file.includes('\\')||seen.has(t.file)||
+      !/^[a-f0-9]{64}$/i.test(t.sha256||''))throw Error('Invalid track entry.');
+   seen.add(t.file);
+   if(receipt){if(typeof t.track_id!=='string'||!t.track_id||identities.has(t.track_id))throw Error('Invalid or duplicate track identity.');identities.add(t.track_id);}
+   if(signal?.aborted)throw Error('Receive cancelled.');
+   const matches=files.filter(f=>f.name===t.file&&f.webkitRelativePath.split('/').slice(0,-1).join('/')===prefix);
+   if(matches.length!==1)throw Error('Missing or duplicate track: '+t.file);
+   const bytes=await matches[0].arrayBuffer();
+   const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');
+   if(hash!==t.sha256.toLowerCase())throw Error('Checksum mismatch: '+t.file);
+   const buffer=await c.decodeAudioData(bytes.slice(0));
+   if(!Number.isFinite(data.sample_rate)||data.sample_rate<=0||!Number.isFinite(data.frames)||
+      Math.abs(buffer.duration-data.frames/data.sample_rate)>2/c.sampleRate)
+    throw Error('Duration mismatch: '+t.file);
+   pending.push({name:t.instrument,file:t.file,buffer,gain:0,pan:0,low:0,mid:0,high:0,wet:0,mute:false,solo:false});
+  }
+  if(signal?.aborted)throw Error('Receive cancelled.');
+  tracks.push(...pending);render();transport();status('Imported '+pending.length+' verified handoff track(s).');return pending.length;
+ }catch(err){status('Handoff import failed: '+err.message);if(receipt)throw err;return 0;}
+}
+$('handoff').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';await importHandoff(files);
+};
+// Composer writes stored ZIPs with known sizes. Reject other formats and unsafe names.
+async function unpackHandoffZip(file){
+ const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);
+ const result=[],seen=new Set(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let pos=0;
+ while(pos+4<=bytes.length&&v.getUint32(pos,true)===0x04034b50){
+  if(pos+30>bytes.length)throw Error('Truncated ZIP header.');
+  const flags=v.getUint16(pos+6,true),method=v.getUint16(pos+8,true);
+  const crc=v.getUint32(pos+14,true),size=v.getUint32(pos+18,true),plain=v.getUint32(pos+22,true);
+  const nameLen=v.getUint16(pos+26,true),extra=v.getUint16(pos+28,true);
+  const start=pos+30+nameLen+extra,end=start+size;
+  if((flags&~0x800)!==0||method!==0||size!==plain||end>bytes.length||!nameLen||result.length>=257)
+   throw Error('Unsupported or damaged Composer ZIP.');
+  const name=decoder.decode(bytes.subarray(pos+30,pos+30+nameLen));
+  if(!/^(handoff\.json|track-[0-9]{3,4}\.wav|[0-9]{3}_[A-Za-z0-9_-]{1,80}\.wav)$/.test(name)||seen.has(name))
+   throw Error('Unexpected or duplicate ZIP entry.');
+  const data=bytes.subarray(start,end);
+  if(crc32(data)!==crc)throw Error('ZIP checksum mismatch: '+name);
+  seen.add(name);
+  const f=new File([data],name);
+  Object.defineProperty(f,'webkitRelativePath',{value:'composer/'+name});
+  result.push(f);pos=end;
+ }
+ if(!seen.has('handoff.json')||result.length<2||pos+4>bytes.length||v.getUint32(pos,true)!==0x02014b50)
+  throw Error('Incomplete Composer ZIP.');
+ return result;
+}
+$('handoffZip').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{await importHandoff(await unpackHandoffZip(f))}
+ catch(err){status('ZIP import failed: '+err.message)}
+};
+// Receive an existing job only; never submit composition or access the Master.
+const COMPOSER_PLUG='https://ai-composer-shared-plug-clean.onrender.com';
+const JOB_ID=/^[0-9a-f]{32}$/;
+const MOUTH_ARCHIVE=/^\/sandbox-output\/sandbox-tracks-[0-9a-f]{32}\.zip$/;
+const HASH=/^[0-9a-f]{64}$/;
+const MAX_HANDOFF_BYTES=512*1024*1024;
+const receivedJobs=new Set();
+let receiveController=null;
+async function digestHex(bytes){
+ if(!crypto.subtle)throw Error('Verification requires a secure browser context.');
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function waitReceive(ms,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted)return reject(Error('Receive cancelled.'));
+  const abort=()=>{clearTimeout(timer);reject(Error('Receive cancelled.'));};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);
+  signal.addEventListener('abort',abort,{once:true});
+ });
+}
+function checkedMouthReceipt(job){
+ if(job?.status!=='complete'||job.http_status!==200||job.result?.audio_rendered!==true)throw Error('Composer did not confirm completed rendered audio.');
+ const receipt=job.result.sandbox_output_handoff;
+ if(receipt?.status!=='SANDBOX_TRACKS_EXPORTED'||typeof receipt.download_url!=='string'||!MOUTH_ARCHIVE.test(receipt.download_url)||
+    !HASH.test(receipt.archive_sha256||'')||!HASH.test(receipt.manifest_sha256||'')||
+    !Number.isInteger(receipt.track_count)||receipt.track_count<1||receipt.track_count>256)throw Error('Invalid Mouth handoff receipt.');
+ return receipt;
+}
+async function readBoundedZip(response,signal){
+ if(!response.ok)throw Error('Mouth ZIP unavailable (HTTP '+response.status+').');
+ const length=Number(response.headers.get('content-length'));
+ if(length>MAX_HANDOFF_BYTES)throw Error('Composer ZIP exceeds the browser receive limit of 512 MB.');
+ if(!response.body)throw Error('Streaming response unavailable.');
+ const reader=response.body.getReader(),chunks=[];let total=0;
+ try{for(;;){if(signal.aborted)throw Error('Receive cancelled.');const {done,value}=await reader.read();if(done)break;
+ total+=value.byteLength;if(total>MAX_HANDOFF_BYTES)throw Error('Composer ZIP exceeds the browser receive limit of 512 MB.');chunks.push(value);}
+ }catch(err){await reader.cancel().catch(()=>{});throw err;}finally{reader.releaseLock();}
+ if(length>0&&total!==length)throw Error('Incomplete Mouth ZIP.');
+ return new Blob(chunks,{type:'application/zip'});
+}
+async function receiveComposerJob(id){
+ id=String(id||'').trim();if(!JOB_ID.test(id)){status('Enter the 32-character Composer job ID.');return;}
+ if(receivedJobs.has(id)){status('This Composer job is already imported.');return;}
+ if(receiveController){status('A Composer receive is already in progress.');return;}
+ const controller=new AbortController(),signal=controller.signal;receiveController=controller;
+ const deadline=setTimeout(()=>controller.abort(),1200000);
+ $('receiveComposer').disabled=true;$('cancelReceive').disabled=false;
+ try{
+  let job;
+  for(;;){
+   status('Waiting for Mouth output…');
+   const res=await fetch(COMPOSER_PLUG+'/jobs/'+id,{cache:'no-store',redirect:'error',signal});
+   if(res.status===404)throw Error('Job unavailable or expired. Composer jobs are temporary.');
+   if(res.status===503){await waitReceive(5000,signal);continue;}
+   if(!res.ok)throw Error('Job status HTTP '+res.status+'.');
+   job=await res.json();
+   if(job.status==='running'){await waitReceive(3000,signal);continue;}
+   if(job.status==='failed')throw Error('Composer job failed; no audio imported.');
+   break;
+  }
+  const receipt=checkedMouthReceipt(job);
+  status('Receiving and verifying Mouth instrument tracks…');
+  const response=await fetch(COMPOSER_PLUG+receipt.download_url,{cache:'no-store',redirect:'error',signal});
+  const zip=await readBoundedZip(response,signal);
+  if(await digestHex(await zip.arrayBuffer())!==receipt.archive_sha256)throw Error('Mouth ZIP receipt checksum mismatch.');
+  const count=await importHandoff(await unpackHandoffZip(zip),receipt,signal);
+  receivedJobs.add(id);
+  status('Received '+count+' verified Mouth tracks • ready for EQ, mixer, reverb and 3D.');
+ }catch(err){status('Composer receive failed: '+(signal.aborted?'cancelled or timed out.':err.message));}
+ finally{clearTimeout(deadline);receiveController=null;$('receiveComposer').disabled=false;$('cancelReceive').disabled=true;}
+}
+$('receiveComposer').onclick=()=>receiveComposerJob($('composerJob').value);
+$('cancelReceive').onclick=()=>receiveController?.abort();
+const initialComposerJob=new URLSearchParams(location.search).get('job');
+if(initialComposerJob){$('composerJob').value=initialComposerJob;window.addEventListener('load',()=>receiveComposerJob(initialComposerJob),{once:true});}
+function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+function exportFormat(){return {sr:Number($('rate').value),bits:Number($('bits').value)}}
+// Capture one set of controls and source buffers for the entire export.
+// Edits made in the workspace during rendering apply to the next export.
+function exportSnapshot(){
+ return {format:exportFormat(),config:{...state},items:tracks.map(t=>({...t}))};
+}
+async function renderAudio(index=null,session=exportSnapshot()){
+ const {sr}=session.format,{config,items}=session;
+ const hasWet=!config.bypass&&items.some((t,i)=>t.wet>0&&(index===null||index===i));
+ const tail=hasWet?Math.min(6,config.decay+0.25):0;
+ const length=items.reduce((m,t)=>Math.max(m,t.buffer.duration),0);
+ const frames=Math.ceil((length+tail)*sr);
+ const offline=new OfflineAudioContext(2,frames,sr),g=makeGraph(offline,false,index,items,config);
+ sources(offline,g,0);return await offline.startRendering();
+}
+function peakOf(b){
+ let peak=0;for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<d.length;i++)peak=Math.max(peak,Math.abs(d[i]))}
+ return peak;
+}
+function wavBytes(b,bits,scale){
+ const frames=b.length,sr=b.sampleRate,bytesPer=bits/8,bytes=new ArrayBuffer(44+frames*2*bytesPer),v=new DataView(bytes);
+ const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ str(0,'RIFF');v.setUint32(4,36+frames*2*bytesPer,true);str(8,'WAVE');str(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,bits===32?3:1,true);v.setUint16(22,2,true);
+ v.setUint32(24,sr,true);v.setUint32(28,sr*2*bytesPer,true);v.setUint16(32,2*bytesPer,true);v.setUint16(34,bits,true);
+ str(36,'data');v.setUint32(40,frames*2*bytesPer,true);
+ const ch=[b.getChannelData(0),b.getChannelData(1)];let o=44;
+ for(let i=0;i<frames;i++)for(let c=0;c<2;c++){
+  const f=Math.max(-1,Math.min(1,ch[c][i]*scale));
+  if(bits===32)v.setFloat32(o,f,true);
+  else if(bits===16)v.setInt16(o,Math.max(-32768,Math.min(32767,Math.round(f*32768))),true);
+  else{let n=Math.max(-8388608,Math.min(8388607,Math.round(f*8388608)));v.setUint8(o,n&255);v.setUint8(o+1,(n>>8)&255);v.setUint8(o+2,(n>>16)&255)}
+  o+=bytesPer;
+ }
+ return new Uint8Array(bytes);
+}
+function exportBusy(on){busy=on;$('export').disabled=on||!tracks.length;$('stems').disabled=on||!tracks.length}
+$('export').onclick=async()=>{
+ if(!tracks.length||busy)return;exportBusy(true);status('Rendering mix…');
+ const session=exportSnapshot();
+ try{
+  const b=await renderAudio(null,session),peak=peakOf(b),scale=peak>.98?.98/peak:1;
+  download(new Blob([wavBytes(b,session.format.bits,scale)],{type:'audio/wav'}),'Sandbox Output Mix.wav');
+  status(scale<1?'Mix exported with peak protection applied.':'Mix exported.');
+ }catch(e){status('Export failed: '+e.message)}finally{exportBusy(false)}
+};
+// ZIP (stored files, UTF-8 names), so the browser receives one download.
+function crc32(a){
+ let c=0xffffffff;for(const x of a){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0)}
+ return (c^0xffffffff)>>>0;
+}
+function zipBlob(files){
+ const enc=new TextEncoder(),chunks=[],directory=[];let pos=0,dirSize=0;
+ for(const f of files){
+  const name=enc.encode(f.name),data=f.data,crc=crc32(data);
+  const h=new Uint8Array(30+name.length),v=new DataView(h.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);
+  v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,name.length,true);h.set(name,30);
+  const d=new Uint8Array(46+name.length),w=new DataView(d.buffer);
+  w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);w.setUint16(14,33,true);
+  w.setUint32(16,crc,true);w.setUint32(20,data.length,true);w.setUint32(24,data.length,true);w.setUint16(28,name.length,true);w.setUint32(42,pos,true);d.set(name,46);
+  chunks.push(h,data);directory.push(d);pos+=h.length+data.length;dirSize+=d.length;
+ }
+ if(pos+dirSize>0xffffffff||files.length>65535)throw Error('ZIP size limit exceeded');
+ const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);
+ v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,dirSize,true);v.setUint32(16,pos,true);
+ return new Blob([...chunks,...directory,end],{type:'application/zip'});
+}
+$('stems').onclick=async()=>{
+ if(!tracks.length||busy)return;exportBusy(true);
+ const session=exportSnapshot(),items=session.items;
+ try{
+  let peak=0;
+  for(let i=0;i<items.length;i++){status('Checking track '+(i+1)+' of '+items.length+'…');peak=Math.max(peak,peakOf(await renderAudio(i,session)))}
+  const scale=peak>.98?.98/peak:1,files=[],bits=session.format.bits;
+  for(let i=0;i<items.length;i++){
+   status('Exporting track '+(i+1)+' of '+items.length+'…');
+   const b=await renderAudio(i,session),name=String(i+1).padStart(2,'0')+' '+items[i].name.replace(/[^a-zA-Z0-9 _-]/g,'_')+'.wav';
+   files.push({name,data:wavBytes(b,bits,scale)});
+  }
+  files.push({name:'Export notes.json',data:new TextEncoder().encode(JSON.stringify({sampleRate:session.format.sr,bits,sharedGain:scale,startSeconds:0,muting:'ignored for individual exports'},null,2))});
+  download(zipBlob(files),'Sandbox Output Tracks.zip');status(scale<1?'Tracks exported with shared peak protection.':'Individual tracks exported.');
+ }catch(e){status('Track export failed: '+e.message)}finally{exportBusy(false)}
+};
+// Offline checks use their own buffers and settings, independent of loaded tracks.
+$('testAudio').onclick=async()=>{
+ const button=$('testAudio'),out=$('testResults');button.disabled=true;out.textContent='Running…';
+ const lines=[];let passed=0,failed=0;
+ const check=(name,ok)=>{lines.push((ok?'PASS  ':'FAIL  ')+name);ok?passed++:failed++};
+ try{
+  if(typeof OfflineAudioContext==='undefined')throw Error('Offline Web Audio is unavailable in this browser.');
+  const config={room:'Room',decay:.3,master:0,bypass:true};
+  const sr=48000;
+  async function trial(options={}){
+   const c=new OfflineAudioContext(2,sr, sr);
+   const b=c.createBuffer(2,Math.floor(sr*.12),sr);
+   for(let ch=0;ch<2;ch++){const a=b.getChannelData(ch);
+    for(let i=0;i<a.length;i++)a[i]=.15*Math.sin(2*Math.PI*(options.frequency??440)*i/sr)*Math.sin(Math.PI*i/a.length);
+   }
+   const track={name:'Test',buffer:b,gain:options.gain??0,pan:options.pan??0,low:0,mid:options.mid??0,midHz:options.midHz??1000,midQ:options.midQ??.8,eqBypass:!!options.eqBypass,high:0,wet:options.wet??0,mute:!!options.mute,solo:!!options.solo};
+   const cfg={...config,bypass:options.bypass??true};
+   const items=options.second?[track,{...track,solo:false}]:[track];
+   const g=makeGraph(c,!!options.compare,null,items,cfg);sources(c,g,0);
+   return await c.startRendering();
+  }
+  const energy=(b,ch=0,from=0)=>{const a=b.getChannelData(ch);let e=0;for(let i=from;i<a.length;i++)e+=a[i]*a[i];return Math.sqrt(e)};
+  const base=await trial(),quiet=await trial({gain:-6}),muted=await trial({mute:true}),ab=await trial({gain:-12,compare:true}),pan=await trial({pan:-100});
+  const e=energy(base),originalBase=await trial({compare:true});
+  check('Offline playback produces audio',e>1e-5);
+  const peakA=peakHistory({peak:-Infinity,clipped:false},-3);
+  const peakB=peakHistory(peakA,.2),peakC=peakHistory(peakB,-12);
+  check('Peak hold retains clipping until reset',peakA.peak===-3&&!peakA.clipped&&peakC.peak===.2&&peakC.clipped);
+  check('Volume changes signal level',e>0&&Math.abs(energy(quiet)/e-Math.pow(10,-6/20))<.015);
+  check('Mute silences channel',energy(muted)<1e-7);
+  check('A/B bypasses channel gain',e>0&&Math.abs(energy(ab)/energy(originalBase)-1)<.015);
+  check('Pan moves signal left',energy(pan,0)>energy(pan,1)*1.2);
+  const eqBase=await trial({frequency:1000}),eqBoost=await trial({frequency:1000,mid:6});
+  check('Mid EQ boosts its target frequency',energy(eqBase)>0&&energy(eqBoost)/energy(eqBase)>1.7);
+  const shifted=await trial({frequency:2500,mid:6,midHz:2500}),shiftBase=await trial({frequency:2500});
+  const bypassed=await trial({frequency:1000,mid:6,eqBypass:true});
+  check('Mid frequency follows its control',energy(shiftBase)>0&&energy(shifted)/energy(shiftBase)>1.7);
+  check('EQ bypass restores flat response',energy(eqBase)>0&&Math.abs(energy(bypassed)/energy(eqBase)-1)<.015);
+  const solo=await trial({second:true,solo:true}),both=await trial({second:true});
+  check('Solo isolates the selected channel',energy(base)>0&&Math.abs(energy(solo)/energy(base)-1)<.015&&Math.abs(energy(both)/energy(base)-2)<.03);
+  const wet=await trial({wet:70,bypass:false});
+  check('Reverb produces a tail',energy(wet,0,Math.floor(sr*.16))>1e-6);
+  for(const bits of [16,24,32]){
+   const bytes=wavBytes(base,bits,1),v=new DataView(bytes.buffer);
+   check(bits+'-bit WAV header',v.getUint16(34,true)===bits&&v.getUint32(24,true)===sr&&v.getUint16(20,true)===(bits===32?3:1));
+  }
+  check('ZIP checksum',crc32(new TextEncoder().encode('123456789'))===0xcbf43926);
+ }catch(e){failed++;lines.push('ERROR  '+e.message)}
+ finally{out.textContent=lines.join('\n')+'\n\n'+passed+' passed, '+failed+' failed.';button.disabled=false}
+};
+$('save').onclick=()=>download(new Blob([JSON.stringify({version:1,state,export:{rate:$('rate').value,bits:$('bits').value},tracks:tracks.map(({buffer,...t})=>t)},null,2)],{type:'application/json'}),'Sandbox Output Settings.json');
+$('load').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());if(data.version!==1||!Array.isArray(data.tracks))throw Error('Unsupported settings file');
+  const s=data.state||{};const clamp=(v,a,b,def)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):def;
+  if(!presets.hasOwnProperty(s.room))throw Error('Unknown reverb character');
+  state.room=s.room;state.decay=clamp(s.decay,.2,5,1.2);state.master=clamp(s.master,-30,0,-3);state.bypass=!!s.bypass;
+  let matched=0;
+  tracks.forEach(t=>{const a=data.tracks.find(x=>x.file===t.file);if(!a)return;matched++;
+   for(const [k,lo,hi] of [['gain',-60,6],['pan',-100,100],['elevation',-60,60],['depth',0,100],['low',-12,12],['mid',-12,12],['midHz',100,8000],['midQ',.1,10],['high',-12,12],['wet',0,100]])t[k]=clamp(a[k],lo,hi,t[k]);
+   t.mute=!!a.mute;t.solo=!!a.solo;t.eqBypass=!!a.eqBypass;
+  });
+  if(['44100','48000','96000'].includes(String(data.export?.rate)))$('rate').value=String(data.export.rate);
+  if(['16','24','32'].includes(String(data.export?.bits)))$('bits').value=String(data.export.bits);
+  $('room').value=state.room;$('bypass').checked=state.bypass;decayCtl.set(state.decay);masterCtl.set(state.master);render();refreshReverb();
+  status('Settings applied to '+matched+' matching track(s). Import the original files first.');
+ }catch(e){status('Could not load settings: '+e.message)}
+};
+render();transport();
+</script>
+<!--
+SANDBOX OUTPUT — CONTINUATION RECORD — 2026-12-26
+
+Revision 19 pause: Melanie contacted the responsible support/administrator
+again and is waiting for an email about the private Drive reader credential.
+Stop deployment work here until the response or authorized credential
+configuration is available. Do not request private keys in chat. The staged
+secret-file build patch was prepared and tested locally, saved separately as
+render-reader-secret-file.patch, and has not been applied to the live service.
+Resume by reviewing the reply, securely configuring the authorized reader in
+Render, and verifying an isolated staged deployment before any live cutover.
+Preserve the current component Master and continuation record at interruption.
+
+
+Revision 25 verification: Opened the standalone Master in local Qt WebEngine
+(Chromium-based), fixed a replaceChildren compatibility issue and reran the
+built-in OfflineAudioContext test. All 15 checks passed. Rendered two synthetic
+stereo test signals with EQ, pan and reverb, as a combined mix and separately.
+At 48 kHz the maximum sample difference between the mix and the sum of the
+isolated renders was 7.45e-9. No actual listening or device-output verification
+was performed. No Composer connection or Render deployment was made.
+
+Revision 24 verification record: Ran the actual graph-building and apply
+functions against simulated Web Audio nodes. Two-channel connections, spatial
+position, EQ bypass, solo, reverb send and isolated export gain passed.
+WAV encoding round trips passed for 16-, 24- and 32-bit stereo test samples.
+The local Chromium launch failed because its executable is unavailable.
+No browser rendering, listening or actual Web Audio verification was completed.
+Composer remains disconnected. Next run the built-in audio self-test and
+listen to the mix in a working browser.
+
+Revision 23: Added held sample peak, clip indication and manual reset to the
+master playback meter. Browser analyser sampling can miss very short peaks;
+this is not a true-peak meter. Added peak history logic to the self-test.
+Composer remains disconnected.
+
+Revision 22: Added precise numeric entry for master volume, channel volume
+and left/right placement. Reset channel mix restores gain, pan, reverb send,
+mute and solo while retaining EQ and height/distance. Composer disconnected.
+Browser listening and interactive controls still require a browser check.
+
+Revision 21: Added adjustable mid frequency and Q, per-channel EQ bypass
+and reset. Settings loading accepts the new parameters and older settings
+retain the original 1 kHz / Q 0.8 defaults. Added offline browser self-tests
+for frequency selection and bypass. Composer remains disconnected.
+
+Revision 20 working change: Distinct stereo synthetic reverb profiles for
+Room, Hall, Cathedral, Chamber, Plate, Ambient, Gated and Spring. Added
+sample-rate-based early reflections, diffusion and gated tail shaping.
+Keep the Composer disconnected. Browser listening remains to be checked.
+
+Revision 18 continuation: Read Render service configurations for the existing
+Composer reasoning stage, current, restored, engine sandbox and composition
+sandbox. None lists the required read-only Drive credential as a direct
+environment key. None points to the staged Sandbox Output branch. Linked
+environment groups remain unknown. No service was changed or deployed. The
+next step remains secure verification of the reader configuration in Render.
+
+
+Revision 17 continuation: Ran the staged build's missing-credential preflight
+in a clean environment. It stopped with PRIVATE_DRIVE_READ_ACCESS_NOT_CONFIGURED
+before any downloads. No reader credential was configured in this execution
+environment. Offline tests of the actual reconstruction function passed for
+valid input and rejected corrupt part hashes, oversized parts and corrupt
+archive hashes without replacing the previous output. No live service,
+credential, deployment or mixer controls were changed. Render linked group
+configuration remains unverified. Secure credential configuration and an
+isolated deployment test are still pending.
+
+
+Revision 16 continuation: Melanie listened to both comparison excerpts and
+reported both sound great. No preference or permanent gain change was chosen.
+At staged commit da6727c2eb0ce9f5ecabb91ad40c1537b2fb2835, all four
+forward-file SHA-256 hashes matched the bridge manifest and all four staged
+bridge unit tests passed. The live Render service still tracks main. Its direct
+environment keys do not include COMPOSER_DRIVE_READONLY_SERVICE_ACCOUNT.
+Linked environment groups were not inspected, so credential availability there
+is unknown. No deployment or service settings changed. Next verify the
+authorized read-only credential in Render securely and test an isolated
+deployment before any live cutover. Preserve separate component Masters.
+
+
+Revision 15 continuation: Created and saved Sandbox Kick A-B Comparison.wav
+in Library. A is the native test mix, B raises only the kick by 3 dB. Both
+use the same 4–16 second excerpt and are gain matched to approximately
+-22 LUFS, separated by 1.5 seconds of silence. The comparison has a measured
+true peak of -4.4 dBFS. This is an optional listening aid. No saved mixer
+settings, source tracks, Composer or live service were changed. Listener
+preference and musical balance remain unverified.
+
+
+Revision 14 continuation: Measured the native test mix and three exported
+stems with FFmpeg EBU R128 and sample analysis. Mix: -32.9 LUFS integrated,
+-15.7 dBTP, 0 clipped samples, stereo correlation 0.993. Stem integrated
+loudness: bass -34.7, kick -41.2, snare -34.8 LUFS. Transient analysis
+suggests approximately 118 BPM. These measurements describe this test mix.
+The available video tool returned audio unsupported by this model, so no
+auditory quality judgment was made. No source, mixer controls or live service
+changed. Listening review remains pending.
+
+
+Revision 13 continuation: Read the authorized Drive file
+Sandbox_Output_Native_Test_Tracks_2026-12-26.zip. SHA-256 matched Drive
+metadata (08ff9f0bb5a2dbc1206cbb9d1e9c64bc00a3a6a576aed65eb35b69b4ab28db7d).
+ZIP CRC and all three stem hashes passed. Chromium imported electric bass
+guitar, rock kick and snare. Exported a non-silent stereo 48 kHz 24-bit mix
+and a three-stem ZIP with matching frame counts and valid CRC. This was a
+file-based test of the saved native recording. No listening judgment, live
+deployment or private Drive runtime connection was verified. Source ZIP,
+Composer and live service remain unchanged.
+
+
+Revision 12 continuation: Retrieved the staged Mouth exporter at GitHub
+commit da6727c2eb0ce9f5ecabb91ad40c1537b2fb2835. Executed its actual
+_export_sandbox_tracks function in an isolated test with synthetic WAVs and
+stubbed engine root and checksum dependency. Chromium imported its v2 ZIP
+(two tracks) and exported a mix. Archive and stem hashes matched; equal frame
+counts verified. Bad checksum, duplicate identity, master destination and
+out-of-scope source were rejected. No Composer runtime or live service was
+changed. The native renderer, live deployment, private Drive access and real
+instrument listening remain unverified in this feed. Next use an authorized
+native ZIP or isolated staged deployment for the remaining end-to-end check.
+
+
+Revision 11: ZIP import also accepts the safe numbered filenames emitted
+by the saved v1 handoff producer. Folder and ZIP compatibility tested with
+synthetic WAVs produced by that tool. Live Composer invocation remains unverified.
+Identity: standalone external mixer, EQ and reverb workspace. Preserve this
+component and its active file exactly as left at each interruption. Keep it
+separate from AI Composer. The handoff importer is an optional file interface;
+no live Composer connection is enabled. Preserve common start times, source
+identity and existing controls in any future integration.
+
+This revision snapshots source references, control values and export format
+at the start of each export. Changes made while exporting affect the next
+export. All stems in one export use the same snapshot and shared peak gain.
+
+Local Chromium/Web Audio checks on a working copy passed the 12 built-in
+offline tests. Disposable two-tone tests covered manual import, settings
+save/load, playback control interaction, WAV export, ZIP export, valid handoff
+import, rejection of a bad checksum, and equal-length isolated renders.
+Snapshot isolation was tested by changing live controls after capture.
+No page errors were reported in the import/export tests.
+
+Limits: automated tests do not certify subjective sound quality, every browser,
+physical playback, or a live Composer integration. Next: listen to representative
+multitrack material, check room-character differences and verify on the intended
+device/browser. Keep the Composer disconnected until the owner requests otherwise.
+-->
+<!--
+CONTINUATION HANDOFF — 2026-12-26
+Active component: Sandbox Output.html, version 9 at start of this feed.
+The standalone audio logic and export snapshot remain unchanged this feed.
+The Composer is disconnected. Do not connect it without Melanie's direction.
+The 12 built-in checks and local import/export checks passed in the prior
+feed. This feed located the user's saved deep-house mix for possible listening
+review. It is a stereo mix, not isolated stems. The current model could not
+receive audio input, so no listening assessment was completed. No claim about
+musical quality or instrument balance has been verified.
+Next: use a browser or model with audio listening capability if available,
+or ask Melanie to listen and describe what she hears. For independent track
+assessment, use authorized individual stems when available. Preserve the
+existing component and its master on every handoff.
+-->
+<!--
+CURRENT CONTINUATION — 2026-12-26: Owner authorized connecting Mouth to this
+external component. The receiver polls an existing job and validates the exact
+ZIP, manifest, track identity, alignment and hashes before adding channels;
+it never starts composition or writes to the Composer. Manual import remains.
+Preserve this separate master and all its existing processing controls.
+-->
+</body></html>
