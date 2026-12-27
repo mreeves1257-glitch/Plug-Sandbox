@@ -7,6 +7,7 @@ Composer service and relays Composer responses/audio back to the panel.
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 import threading
@@ -61,6 +62,9 @@ PANEL_FIXED = {
     "target": "INTERNAL",
 }
 MAX_PANEL_REQUEST_BYTES = 16384
+JOB_ROUTE = re.compile(r"/jobs/[0-9a-f]{32}")
+ZIP_ROUTE = re.compile(r"/sandbox-output/sandbox-tracks-[A-Za-z0-9_-]{1,180}\.zip")
+
 
 
 def _genre_text(value):
@@ -143,6 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Range")
         self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+        self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Range, Accept-Ranges")
         self.send_header("Cache-Control", "no-store")
 
     def _json(self, code, payload):
@@ -172,17 +177,17 @@ class Handler(BaseHTTPRequestHandler):
         except urllib.error.HTTPError as exc:
             response = exc
 
-        is_audio = target_path.startswith("/audio/")
+        is_stream = target_path.startswith("/audio/") or bool(ZIP_ROUTE.fullmatch(target_path))
         # Audio must be forwarded in bounded chunks, not fully buffered in RAM.
-        data = b"" if method == "HEAD" or is_audio else response.read()
-        preview = "[streamed audio]" if is_audio else data[:4000].decode("utf-8", errors="replace")
+        data = b"" if method == "HEAD" or is_stream else response.read()
+        preview = "[streamed output]" if is_stream else data[:4000].decode("utf-8", errors="replace")
         print(f"PLUG RELAY method={method} target={target_path} upstream_status={response.status} body={preview}", flush=True)
         self.send_response(response.status)
-        for key in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+        for key in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Content-Disposition"):
             value = response.headers.get(key)
             if value:
                 self.send_header(key, value)
-        if not response.headers.get("Content-Length") and not is_audio:
+        if not response.headers.get("Content-Length") and not is_stream:
             # JSON responses are already buffered. For streamed WAV without
             # an upstream length, let HTTP/1.0 close terminate the response;
             # do not incorrectly advertise zero bytes.
@@ -190,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
         if method != "HEAD":
-            if is_audio:
+            if is_stream:
                 while True:
                     chunk = response.read(64 * 1024)
                     if not chunk:
@@ -244,6 +249,9 @@ class Handler(BaseHTTPRequestHandler):
                     "error": str(exc),
                 })
 
+        if JOB_ROUTE.fullmatch(path) or ZIP_ROUTE.fullmatch(path):
+            return self._proxy("GET", path)
+
         if path == "/genres":
             return self._proxy("GET", "/genres")
 
@@ -257,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         path = urlsplit(self.path).path
+        if ZIP_ROUTE.fullmatch(path):
+            return self._proxy("HEAD", path)
         if path.startswith("/audio/"):
             target = path
             if urlsplit(self.path).query:
@@ -266,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ("/plug", "/compose"):
+        if path not in ("/plug", "/compose", "/jobs"):
             return self._json(404, {"status": "NOT_FOUND"})
 
         try:
@@ -283,11 +293,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("INTERFACE_VERSION_INVALID")
                 return self.do_GET_health()
             safe_payload = _music_only_request(payload)
+            if path == "/jobs":
+                safe_payload["delivery_requested"] = True
             body = json.dumps(safe_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
             print(f"PLUG REQUEST path={path} request_id={safe_payload['request_id']} genre={safe_payload['genre']} command=compose", flush=True)
             return self._proxy(
                 "POST",
-                "/compose",
+                "/jobs" if path == "/jobs" else "/compose",
                 body=body,
                 content_type="application/json",
             )
@@ -383,3 +395,4 @@ def serve(host=HOST, port=PORT):
 
 if __name__ == "__main__":
     serve()
+
