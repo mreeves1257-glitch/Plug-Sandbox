@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ai-composer-control-panel-shell-r11-2026-10-11-october10-restored';
+const CACHE_NAME = 'ai-composer-control-panel-shell-r12-2026-12-26-87-genres';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/control-panel-icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)));
