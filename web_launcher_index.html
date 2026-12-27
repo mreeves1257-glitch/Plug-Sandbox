@@ -13,6 +13,8 @@ button{font-weight:700;min-height:44px}.primary{background:#eee;color:#111}.dang
 .status{margin-top:8px;padding:9px;background:#0d0d0d;border-radius:8px}.library{max-height:144px;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;touch-action:pan-y}.library:focus-visible{outline:2px solid #ddd;outline-offset:2px}.frequency-library{align-self:start}.frequency-library summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;font-weight:700}.frequency-library details[open] summary{margin-bottom:8px}.librow{display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px 0;border-bottom:1px solid #333}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.slot{padding:8px;min-height:58px}.slot.active{outline:2px solid #ddd}label{display:block;margin:8px 0}
 .path{line-height:1.6}@media(max-width:520px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(2,1fr)}}
+
+#sandboxOutputLink[hidden]{display:none}
 </style><!-- Control Panel boundary: communications, routing, status and playback only. Music composition/rendering belongs exclusively to AI Composition - Sandbox. -->
 </head><body>
 <h1>CONTROL PANEL</h1>
@@ -64,6 +66,7 @@ button{font-weight:700;min-height:44px}.primary{background:#eee;color:#111}.dang
 <div class="status" id="connectionStatus" role="status">Local catalog: 87 genres. Live Composer catalog not verified.</div><div class="note" id="lastMusicStatus" role="status">No completed recording received.</div><div class="note" id="genreScopeStatus" role="status"></div>
 <div class="status" id="composeProgress" hidden aria-live="polite"><strong id="composeProgressTitle"></strong><div id="composeProgressTime"></div></div>
 <div class="row"><button class="primary" id="createMusic">CREATE NEW MUSIC</button><button id="playMusic">▶ PLAY MUSIC</button><button id="stopMusic">■ STOP MUSIC</button><button id="recordMusic">● RECORD</button></div>
+<div class="row"><a id="sandboxOutputLink" class="quicklink" target="_blank" rel="noopener noreferrer" hidden>OPEN SANDBOX OUTPUT</a></div>
 <div class="status" id="musicStatus" role="status">MUSIC: SELECT CREATE NEW MUSIC</div>
 <div class="note">The Control Panel does not generate, synthesize, sample, arrange, or render music. CREATE NEW MUSIC sends the selected genre/style and tuning-reference request with the selected Portal 3 MUSIC or BOTH route directly to the AI Composition — Sandbox composing section, which is the sole music and sound authority. PLAY, STOP, and RECORD operate only on completed AI Composition audio returned to the panel.</div></section>
 <section class="card"><h2>OUTPUT</h2>
@@ -385,24 +388,42 @@ async function sendCompositionRequest(){
   musicStage='COMPOSING • '+request.genre;$('composeProgressTitle').textContent='COMPOSING…';
   $('engineStatus').textContent='AI COMPOSITION: CONNECTED • COMPOSING';
   $('musicStatus').textContent='MUSIC: '+musicStage;
-  let response;
+  let response,jobId;
+  // Submit once; polls never start another composition. The existing Plug is
+  // still the sole transport to the separate Composer.
   for(;;){
-   response=await fetch(new URL('plug',base).href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:controller.signal});
+   response=await fetch(new URL('jobs',base).href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:controller.signal,redirect:'error'});
    if(serial!==musicRequestSerial)return request;
-   if(response.status!==503)break;
-   let busyReply;try{busyReply=await response.clone().json()}catch(e){break;}
-   const busyDetail=busyReply?.ai_composition||busyReply;
-   if(busyDetail?.status!=='COMPOSER_BUSY'&&!/Another composition is rendering/i.test(replyReason(busyReply)))break;
+   if(response.status===202){
+    const accepted=await response.json();
+    if(accepted.status!=='running'||!(/^[0-9a-f]{32}$/).test(accepted.job_id||'')||accepted.status_url!=='/jobs/'+accepted.job_id)
+     throw new Error('Invalid Composer job receipt');
+    jobId=accepted.job_id;break;
+   }
+   if(response.status!==429&&response.status!==503)break;
+   let waitReply;try{waitReply=await response.clone().json()}catch(e){break;}
+   if(!['busy','starting','COMPOSER_BUSY'].includes(waitReply?.status))break;
    musicStage='WAITING FOR COMPOSER • '+request.genre;
    $('composeProgressTitle').textContent='WAITING FOR COMPOSER…';
-   $('engineStatus').textContent='AI COMPOSITION: BUSY • RETRYING AUTOMATICALLY';
    $('musicStatus').textContent='MUSIC: '+musicStage;
    await waitForComposer(controller.signal);
-   if(serial!==musicRequestSerial)return request;
-   musicStage='COMPOSING • '+request.genre;
-   $('composeProgressTitle').textContent='COMPOSING…';
-   $('engineStatus').textContent='AI COMPOSITION: CONNECTED • COMPOSING';
-   $('musicStatus').textContent='MUSIC: '+musicStage;
+  }
+  if(jobId){
+   const link=$('sandboxOutputLink');
+   link.href='https://ai-composer-web-control-panel.onrender.com/sandbox-output.html?job='+jobId;
+   link.hidden=false;
+   for(;;){
+    if(serial!==musicRequestSerial)return request;
+    const poll=await fetch(new URL('jobs/'+jobId,base).href,{cache:'no-store',signal:controller.signal,redirect:'error'});
+    if(poll.status===503){await waitForComposer(controller.signal);continue;}
+    if(!poll.ok)throw new Error('Composer job unavailable (HTTP '+poll.status+')');
+    const job=await poll.json();
+    if(job.status==='running'){await waitForComposer(controller.signal);continue;}
+    if(!['complete','failed'].includes(job.status)||!Number.isInteger(job.http_status)||job.http_status<200||job.http_status>599)
+     throw new Error('Composer job did not provide a completed response');
+    response=new Response(JSON.stringify(job.result||{}),{status:job.http_status,headers:{'Content-Type':'application/json'}});
+    break;
+   }
   }
   if(serial!==musicRequestSerial)return request;
   const type=(response.headers.get('content-type')||'').toLowerCase();
