@@ -173,6 +173,83 @@ class PlugContractTests(unittest.TestCase):
             plug.UPSTREAM = previous
 
 
+    def test_async_job_and_zip_roundtrip(self):
+        import urllib.error
+        import hashlib
+        import io
+        import zipfile
+        from urllib.request import Request
+        job_id = "a" * 32
+        zip_path = "/sandbox-output/sandbox-tracks-native-test.zip"
+        fixture = io.BytesIO()
+        with zipfile.ZipFile(fixture, "w") as z:
+            z.writestr("handoff.json", '{"tracks":[]}')
+            z.writestr("fixture.wav", b"RIFF" + b"x" * 200000)
+        archive = fixture.getvalue()
+        calls = []
+        class JobComposer(FakeComposer):
+            def reply(self, code, data, media="application/json"):
+                self.send_response(code)
+                self.send_header("Content-Type", media)
+                self.send_header("Content-Length", str(len(data)))
+                if media == "application/zip":
+                    self.send_header("Content-Disposition", 'attachment; filename="sandbox-tracks-native-test.zip"')
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+            def do_POST(self):
+                calls.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.reply(202, json.dumps({"status":"running","job_id":job_id,"status_url":"/jobs/"+job_id}).encode())
+            def do_GET(self):
+                calls.append(self.path)
+                if self.path == "/jobs/" + job_id:
+                    self.reply(200, json.dumps({"status":"complete","http_status":200,"result":{"sandbox_output_handoff":{"download_url":zip_path,"archive_sha256":hashlib.sha256(archive).hexdigest()}}}).encode())
+                elif self.path == zip_path:
+                    self.reply(200, archive, "application/zip")
+                else:
+                    self.reply(404,b'{"status":"not_found"}')
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), JobComposer)
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        previous = plug.UPSTREAM
+        plug.UPSTREAM = "http://127.0.0.1:" + str(upstream.server_port)
+        proxy = ThreadingHTTPServer(("127.0.0.1", 0), plug.Handler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:" + str(proxy.server_port)
+        payload = dict(plug.PANEL_FIXED, request_id="cp-123-1", genre="ROCK",
+            mode="normal", portal3_route="MUSIC", tuning_reference_hz=440,
+            requested_at="2026-12-26T20:00:00.000Z")
+        try:
+            def post(data):
+                return urlopen(Request(base+"/jobs", data=json.dumps(data).encode(),
+                    headers={"Content-Type":"application/json"}))
+            with post(payload) as response:
+                self.assertEqual(response.status,202)
+                accepted=json.load(response)
+            self.assertEqual(calls[0],("/jobs",dict(payload,delivery_requested=True)))
+            with urlopen(base+accepted["status_url"]) as response:
+                handoff=json.load(response)["result"]["sandbox_output_handoff"]
+            with urlopen(base+handoff["download_url"]) as response:
+                self.assertEqual(hashlib.sha256(response.read()).hexdigest(),handoff["archive_sha256"])
+                self.assertIn("attachment",response.headers["Content-Disposition"])
+            with urlopen(Request(base+zip_path,method="HEAD")) as response:
+                self.assertEqual(int(response.headers["Content-Length"]),len(archive))
+            count=len(calls)
+            with self.assertRaises(urllib.error.HTTPError) as blocked:
+                post(dict(payload,file_write={"path":"ACTIVE_MASTER.json"}))
+            self.assertEqual(blocked.exception.code,400)
+            for route in ("/jobs/../health","/sandbox-output/../secret","/sandbox-output/other.zip"):
+                with self.assertRaises(urllib.error.HTTPError) as blocked:
+                    urlopen(base+route)
+                self.assertEqual(blocked.exception.code,404)
+            self.assertEqual(len(calls),count)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
+            proxy.server_close()
+            upstream.server_close()
+            plug.UPSTREAM=previous
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
