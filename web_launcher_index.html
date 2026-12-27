@@ -1,116 +1,79 @@
-<!doctype html>
-<html lang="en"><head>
-<!-- Audio/genre repair saved 2026-10-04T09:27:30-05:00. Original controls and direct Portal 3 to AI Composition routing restored from the October 2 architecture. --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="panel-revision" content="R11-2026-10-11-154600-CDT-october10-restored"><meta name="original-design-commit" content="546a8508f73c4b919ba8328866a1addd83ab54b0"><title>Control Panel — Audio & Music Playback</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#07111d">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="icon" href="/control-panel-icon.svg" type="image/svg+xml">
-<meta name="control-panel-repair-checkpoint" content="2026-10-04T17:42:04.939941-05:00">
+<!DOCTYPE html>
+
+<html><head>
+<!-- Audio/genre repair saved 2026-10-04T09:27:30-05:00. Original controls and direct Portal 3 to AI Composition routing restored from the October 2 architecture. --><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Control Panel - Sandbox</title>
+<meta content="2026-12-16" name="control-panel-repair-checkpoint"/>
 <style>
 :root{font-family:system-ui,sans-serif;color-scheme:dark;background:#111;color:#eee}body{margin:0;padding:14px;max-width:980px;margin:auto}
 h1{font-size:1.45rem;margin-bottom:4px}h2{font-size:1rem;margin:0 0 10px}.sub,.note,.small{opacity:.75;font-size:.86rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}.card{border:1px solid #444;border-radius:12px;padding:14px;background:#191919}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button,select,input{font:inherit;padding:10px;border-radius:9px;border:1px solid #666;background:#252525;color:#fff}
 button{font-weight:700;min-height:44px}.primary{background:#eee;color:#111}.danger{border-color:#a55}.full{width:100%;box-sizing:border-box}
-.status{margin-top:8px;padding:9px;background:#0d0d0d;border-radius:8px}.library{max-height:270px;overflow:auto}.librow{display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px 0;border-bottom:1px solid #333}
+.status{margin-top:8px;padding:9px;background:#0d0d0d;border-radius:8px}.library{max-height:144px;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;touch-action:pan-y}.library:focus-visible{outline:2px solid #ddd;outline-offset:2px}.frequency-library{align-self:start}.frequency-library summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;font-weight:700}.frequency-library details[open] summary{margin-bottom:8px}.librow{display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px 0;border-bottom:1px solid #333}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.slot{padding:8px;min-height:58px}.slot.active{outline:2px solid #ddd}label{display:block;margin:8px 0}
-.path{line-height:1.6}.composeProgress{display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px;background:#0d0d0d;border-radius:8px}.composeProgress[hidden]{display:none}.composeSpinner{width:24px;height:24px;border:3px solid #555;border-top-color:#eee;border-radius:50%;animation:composeSpin .9s linear infinite;flex:0 0 auto}@keyframes composeSpin{to{transform:rotate(360deg)}}@media(max-width:520px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(2,1fr)}}
-
-*{box-sizing:border-box}
-html,body{height:100%;overflow:hidden}
-body{padding:0;max-width:none}
-.wrap{height:100dvh;max-width:560px;margin:auto;padding:12px;display:flex;flex-direction:column;overflow:hidden;background:#111}
-.top{flex:0 0 auto;display:flex;gap:8px}.wrap>h1,.wrap>.row,.wrap>.sub,.wrap>#tuningReference{flex-shrink:0}
-button[hidden],.row[hidden]{display:none!important}.install-status{font-size:.82rem;margin:4px 0 8px}.grid>.card{min-width:0}
-@media(max-height:700px){#tuningReference .note,#tuningStatus,.sub{display:none}#tuningReference{padding:8px}#tuningReference h2{margin:0}#tuningReference label{margin:4px 0}.wrap{padding:8px}h1{font-size:1.1rem;margin:3px 0}.status{padding:5px}}
-.grid{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:20px}
-.quicklink{color:#eee;text-decoration:none;border:1px solid #555;border-radius:9px;padding:9px 10px;background:#191919;font-weight:700;text-align:center;flex:1}
-@media(min-width:700px){body{background:#080808}.wrap{border-left:1px solid #333;border-right:1px solid #333}}
+.path{line-height:1.6}@media(max-width:520px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(2,1fr)}}
 </style><!-- Control Panel boundary: communications, routing, status and playback only. Music composition/rendering belongs exclusively to AI Composition - Sandbox. -->
-<style>
-/* Preserve the October 10 design; pin only the requested ON/OFF control. */
-html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
-.wrap{width:100%;height:var(--panel-height,100svh);max-height:var(--panel-height,100svh)}
-.powerBar{flex:0 0 auto;margin:0 0 8px}
-#panelScroll{flex:1 1 0;height:0;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch}
-#panelScroll>.grid{flex:none;overflow:visible;align-content:start}
-.library{max-height:none;overflow:visible}
-@media print{html,body{position:static;height:auto;overflow:visible}.wrap{height:auto;max-height:none;display:block;overflow:visible}#panelScroll{height:auto;overflow:visible}}
-</style></head><body>
-<div class="wrap">
-<div class="row powerBar"><button id="power" class="primary">MASTER POWER: OFF</button></div>
-<div id="panelScroll" tabindex="0" aria-label="Scrollable panel controls">
+</head><body>
 <h1>CONTROL PANEL</h1>
-<div class="row"><button id="installApp" class="primary" type="button">INSTALL APP</button><button id="downloadPanel" type="button">DOWNLOAD PANEL</button></div><div id="installStatus" class="install-status" role="status"></div>
 <section class="card" id="tuningReference" style="margin:8px 0 12px"><h2>MUSICAL TUNING REFERENCE</h2>
 <div class="note">Global musical tuning instruction for AI Composition. This is separate from the pure-frequency research controls below.</div>
-<label>Tuning Reference<select id="musicTuning" class="full"><option value="440" selected>A = 440 Hz</option><option value="432">A = 432 Hz</option></select></label>
-<div id="tuningStatus" class="status">MUSICAL TUNING: A = 440 Hz</div></section>
+<label>Tuning Reference<select class="full" id="musicTuning"><option selected="" value="440">A = 440 Hz</option><option value="432">A = 432 Hz</option></select></label>
+<div class="status" id="tuningStatus">MUSICAL TUNING: A = 440 Hz</div></section>
 <div class="sub">Frequency Library → Slots 1–12 → Portal 1 → Portal 2 → Portal 3 • media-audio engine</div>
-<div class="top"><a class="quicklink" href="#musicPanel">CREATE / PLAY MUSIC</a><a class="quicklink" href="#outputPanel">VOLUME / OUTPUT</a></div>
-<div class="row"><button id="estop" class="danger">EMERGENCY STOP</button><span id="systemStatus" class="status">SYSTEM: OFF</span></div>
-
+<div class="row"><button class="primary" id="power">MASTER POWER: OFF</button><button class="danger" id="estop">EMERGENCY STOP</button><span class="status" id="systemStatus">SYSTEM: OFF</span></div>
 <div class="grid">
 <section class="card"><h2>AUDIO BASELINE</h2><div class="note">Independent diagnostic only. It bypasses the portals.</div>
-<div class="row"><button id="test440" class="primary">▶ TEST 440 Hz</button><button id="stopAudio">■ STOP</button></div>
-<label>Output Level <strong id="volText">60%</strong><input id="volume" class="full" type="range" min="0" max="100" value="60"></label>
-<audio id="player" playsinline preload="auto"></audio><div id="audioStatus" class="status">AUDIO: READY</div></section>
-
-<section class="card"><h2>1 — SOURCE 1 / FREQUENCY LIBRARY</h2>
-<input id="search" class="full" type="search" placeholder="Search library by Hz, ID, or category"><div id="library" class="library"></div>
-<div class="note">Select a rack slot, then select its frequency. Selections apply immediately.</div></section>
-
-<section class="card"><h2>WORKING RACK — SLOTS 1–12</h2><div id="slots" class="slots"></div>
-<div class="row"><button id="clearSlot">CLEAR SELECTED SLOT</button></div><div id="rackStatus" class="status">Selected: Slot 1</div></section>
-
+<div class="row"><button class="primary" id="test440">▶ TEST 440 Hz</button><button id="stopAudio">■ STOP</button></div>
+<label>Output Level <strong id="volText">60%</strong><input class="full" id="volume" max="100" min="0" type="range" value="60"/></label>
+<audio id="player" playsinline="" preload="auto"></audio><div class="status" id="audioStatus">AUDIO: READY</div></section>
 <section class="card"><h2>SWEEP SOURCE</h2>
 <div class="note">Load a sweep into Portal 1 instead of a single rack frequency. Sweep playback uses the same working WAV/media audio path as the 440 Hz test.</div>
-<label>Start Frequency (Hz)<input id="sweepStart" class="full" type="number" min="0.1" max="20000" step="0.01" value="20"></label>
-<label>End Frequency (Hz)<input id="sweepEnd" class="full" type="number" min="0.1" max="20000" step="0.01" value="20000"></label>
-<label>Duration (seconds)<input id="sweepDuration" class="full" type="number" min="1" max="300" step="1" value="30"></label>
-<div class="row"><button id="loadSweep" class="primary">LOAD SWEEP INTO P1</button><button id="startSweep">▶ START SWEEP</button><button id="pauseSweep">PAUSE / RESUME</button><button id="stopSweep">■ STOP SWEEP</button></div>
-<div id="sweepStatus" class="status">SWEEP: READY</div></section>
-
+<label>Start Frequency (Hz)<input class="full" id="sweepStart" max="20000" min="0.1" step="0.01" type="number" value="20"/></label>
+<label>End Frequency (Hz)<input class="full" id="sweepEnd" max="20000" min="0.1" step="0.01" type="number" value="20000"/></label>
+<label>Duration (seconds)<input class="full" id="sweepDuration" max="300" min="1" step="1" type="number" value="30"/></label>
+<div class="row"><button class="primary" id="loadSweep">LOAD SWEEP INTO P1</button><button id="startSweep">▶ START SWEEP</button><button id="pauseSweep">PAUSE / RESUME</button><button id="stopSweep">■ STOP SWEEP</button></div>
+<div class="status" id="sweepStatus">SWEEP: READY</div></section>
+<section class="card frequency-library" aria-labelledby="frequencyLibraryHeading"><h2 id="frequencyLibraryHeading">1 — SOURCE 1 / FREQUENCY LIBRARY</h2>
+<details id="frequencyLibraryDetails"><summary>Individual frequencies (optional)</summary>
+<input class="full" id="search" aria-label="Search frequency library" placeholder="Search library by Hz, ID, or category" type="search"/><div class="library" id="library" role="region" aria-label="Scrollable frequency choices" tabindex="0"></div>
+<div class="note">Scroll for more choices. Select a rack slot, then assign a frequency to it.</div></details></section>
+<section class="card"><h2>WORKING RACK — SLOTS 1–12</h2><div class="slots" id="slots"></div>
+<div class="row"><button id="clearSlot">CLEAR SELECTED SLOT</button></div><div class="status" id="rackStatus">Selected: Slot 1</div></section>
 <section class="card"><h2>2 — PORTAL 1 / SOURCE INTAKE</h2>
 <div>Loaded into P1: <strong id="p1Loaded">NONE</strong></div>
-<div class="row" hidden><button id="loadP1" class="primary">LOAD SELECTED SLOT INTO P1</button><button id="enableP1">ENABLE P1</button></div>
-<div id="p1Status" class="status">P1: OFF</div></section>
-
+<div class="row"><button class="primary" id="loadP1">LOAD SELECTED SLOT INTO P1</button><button id="enableP1">ENABLE P1</button></div>
+<div class="status" id="p1Status">P1: OFF</div></section>
 <section class="card"><h2>3 — PORTAL 2 / DIAGNOSTIC GATES</h2>
-<label>Signal Diagnostics<select id="sigDiag" class="full"><option>OFF</option><option>ON</option></select></label>
-<label>Physical Diagnostics<select id="physDiag" class="full"><option>OFF</option><option>AUTO</option><option>ON</option></select></label>
-<label>Physiological / Medical Response<select id="medDiag" class="full"><option>OFF</option><option>ARMED</option><option>ON</option></select></label>
-<button hidden id="applyP2" class="primary">APPLY PORTAL 2 SETTINGS</button><div id="p2Status" class="status">P2: WAITING FOR P1</div>
+<label>Signal Diagnostics<select class="full" id="sigDiag"><option>OFF</option><option>ON</option></select></label>
+<label>Physical Diagnostics<select class="full" id="physDiag"><option>OFF</option><option>AUTO</option><option>ON</option></select></label>
+<label>Physiological / Medical Response<select class="full" id="medDiag"><option>OFF</option><option>ARMED</option><option>ON</option></select></label>
+<button class="primary" id="applyP2">APPLY PORTAL 2 SETTINGS</button><div class="status" id="p2Status">P2: WAITING FOR P1</div>
 <div class="note">Control/simulation gate only; this panel does not activate medical equipment.</div></section>
-
 <section class="card"><h2>4 — PORTAL 3 / ROUTING</h2>
-<label>Route<select id="route" class="full"><option>OFF</option><option>SCIENCE</option><option>MUSIC</option><option>BOTH</option></select></label>
-<button hidden id="applyP3" class="primary">APPLY ROUTE</button><div id="p3Status" class="status">P3: OFF</div></section>
-
+<label>Route<select class="full" id="route"><option>OFF</option><option>SCIENCE</option><option>MUSIC</option><option>BOTH</option></select></label>
+<button class="primary" id="applyP3">APPLY ROUTE</button><div class="status" id="p3Status">P3: OFF</div></section>
 <section class="card"><h2>FREQUENCY PLAYBACK</h2>
 <div class="note">Normal frequency playback obeys Portal 1 → Portal 2 → Portal 3.</div>
-<div class="row"><button id="playFreq" class="primary">▶ PLAY LOADED FREQUENCY</button><button id="stopFreq">■ STOP</button></div>
-<div id="freqStatus" class="status">FREQUENCY: STOPPED</div></section>
-
-<section class="card"><h2 id="musicPanel">MUSIC / COMPOSITION</h2>
-<label>Genre / Style<select id="genre" class="full"><option>ROCK</option><option>New Age</option><option>Classical</option><option>Swing</option><option>Jazz Ballad</option><option>Big Band</option><option>Jazz Waltz</option><option>Bebop</option><option>Cool Jazz</option><option>Dixieland</option><option>Jazz Fusion</option><option>Rhythm and Blues</option><option>Soul</option><option>Funk</option><option>Contemporary R&amp;B</option><option>Neo-Soul-related</option><option>Traditional Country</option><option>Country Rock</option><option>Country Ballad</option><option>Country Shuffle</option><option>Two-Step</option><option>Country Waltz</option><option>Bluegrass-related</option><option>Bossa Nova</option><option>Samba</option><option>Salsa</option><option>Mambo</option><option>Rumba</option><option>Cha-Cha</option><option>Bolero</option><option>House</option><option>Techno</option><option>Trance</option><option>Ambient Electronic</option><option>Downtempo</option><option>Breakbeat-related</option><option>Garage-related</option><option>Experimental Electronic</option><option>Eclectic New Indie</option><option>Mexican Reggaeton</option><option>Chugg / #chugg</option><option>Afrobeats</option><option>Afro-Latin / Afrobeats Fusion</option><option>Afro House</option><option>Trip-Hop</option><option>Contemporary Trip-Hop / Trip-Hop Revival</option><option>Regional Electronic Hybrids</option><option>Genre-Breaking / Borderless</option><option>Custom Hybrid</option><option>Custom Style</option><option>Controlled Custom Style Profile</option><option>DISCO</option><option>WALTZ</option><option>PIANIST</option><option>Spiritual</option></select></label>
-<div id="engineStatus" class="status">AI COMPOSITION: READY FOR REQUEST</div>
-<div class="row"><button id="createMusic" class="primary">CREATE NEW MUSIC</button><button id="playMusic">▶ PLAY MUSIC</button><button id="stopMusic">■ STOP MUSIC</button><button id="recordMusic">● RECORD</button></div>
-<div id="musicStatus" class="status">MUSIC: ROCK • READY</div><div id="composeProgress" class="composeProgress" hidden><span class="composeSpinner" aria-hidden="true"></span><div><strong id="composeProgressTitle">COMPOSING…</strong><div id="composeProgressTime" class="small">Elapsed 0:00 • Estimated about 2:00 remaining</div></div></div>
-<div class="note">The Control Panel does not generate, synthesize, sample, arrange, or render music. CREATE NEW MUSIC sends the selected genre/style and tuning-reference request with the selected Portal 3 MUSIC or BOTH route through the pass-through Plug to the separate AI Composition — Sandbox composing section, which is the sole music and sound authority. PLAY, STOP, and RECORD operate only on completed AI Composition audio returned to the panel.</div></section>
-
-<section class="card"><h2 id="outputPanel">OUTPUT</h2>
+<div class="row"><button class="primary" id="playFreq">▶ PLAY LOADED FREQUENCY</button><button id="stopFreq">■ STOP</button></div>
+<div class="status" id="freqStatus">FREQUENCY: STOPPED</div></section>
+<section class="card"><h2>MUSIC / COMPOSITION</h2>
+<label>Genre / Style<select class="full" id="genre"><option data-key="afro_house" data-scope="false">Afro House</option><option data-key="afro_latin_afrobeats_fusion" data-scope="false">Afro-Latin / Afrobeats Fusion</option><option data-key="afro_tech" data-scope="false">Afro Tech</option><option data-key="afrobeats" data-scope="false">Afrobeats</option><option data-key="amapiano" data-scope="false">Amapiano</option><option data-key="ambient_electronic" data-scope="false">Ambient Electronic</option><option data-key="baile_funk" data-scope="false">Brazilian Funk / Baile Funk</option><option data-key="bebop" data-scope="false">Bebop</option><option data-key="big_band" data-scope="false">Big Band</option><option data-key="bluegrass_related" data-scope="false">Bluegrass-related</option><option data-key="bolero" data-scope="false">Bolero</option><option data-key="bossa_nova" data-scope="false">Bossa Nova</option><option data-key="botanica" data-scope="false">Botanica / Petalcore</option><option data-key="brazilian_phonk" data-scope="false">Brazilian Phonk</option><option data-key="breakbeat_related" data-scope="false">Breakbeat-related</option><option data-key="breakcore" data-scope="false">Breakcore</option><option data-key="cha_cha" data-scope="false">Cha-Cha</option><option data-key="chugg_chugg" data-scope="false">Chugg / #chugg</option><option data-key="classical" data-scope="false">Classical</option><option data-key="cloud_rap" data-scope="false">Cloud Rap</option><option data-key="contemporary_r_b" data-scope="false">Contemporary R&amp;B</option><option data-key="contemporary_trip_hop_trip_hop_revival" data-scope="false">Contemporary Trip-Hop / Trip-Hop Revival</option><option data-key="controlled_custom_style_profile" data-scope="false">Controlled Custom Style Profile</option><option data-key="cool_jazz" data-scope="false">Cool Jazz</option><option data-key="corridos_tumbados" data-scope="false">Corridos Tumbados</option><option data-key="country_ballad" data-scope="false">Country Ballad</option><option data-key="country_rock" data-scope="false">Country Rock</option><option data-key="country_shuffle" data-scope="false">Country Shuffle</option><option data-key="country_waltz" data-scope="false">Country Waltz</option><option data-key="custom_hybrid" data-scope="false">Custom Hybrid</option><option data-key="custom_style" data-scope="false">Custom Style</option><option data-key="dariacore" data-scope="false">Hyperflip / Dariacore</option><option data-key="disco" data-scope="false">DISCO</option><option data-key="dixieland" data-scope="false">Dixieland</option><option data-key="downtempo" data-scope="false">Downtempo</option><option data-key="drift_phonk" data-scope="false">Drift Phonk</option><option data-key="drum_and_bass" data-scope="false">Drum &amp; Bass</option><option data-key="dubstep" data-scope="false">Dubstep</option><option data-key="eclectic_new_indie" data-scope="false">Eclectic New Indie</option><option data-key="eurodance" data-scope="false">Eurodance</option><option data-key="experimental_electronic" data-scope="false">Experimental Electronic</option><option data-key="french_house" data-scope="false">French House</option><option data-key="funk" data-scope="false">Funk</option><option data-key="garage_related" data-scope="false">Garage-related</option><option data-key="genre_breaking_borderless" data-scope="false">Genre-Breaking / Borderless</option><option data-key="gqom" data-scope="false">Gqom</option><option data-key="hardstyle_hard_dance" data-scope="false">Hardstyle / Hard Dance</option><option data-key="hardwave" data-scope="false">Hardwave</option><option data-key="house" data-scope="false">House</option><option data-key="hyperclash" data-scope="false">Hyperclash</option><option data-key="hyperpop" data-scope="false">Hyperpop</option><option data-key="jazz_ballad" data-scope="false">Jazz Ballad</option><option data-key="jazz_fusion" data-scope="false">Jazz Fusion</option><option data-key="jazz_waltz" data-scope="false">Jazz Waltz</option><option data-key="jump_up_dnb" data-scope="false">Jump-Up Drum &amp; Bass</option><option data-key="jungle" data-scope="false">Jungle</option><option data-key="liquid_dnb" data-scope="false">Liquid Drum &amp; Bass</option><option data-key="lofi_hip_hop" data-scope="false">Lo-Fi Hip-Hop / Chillhop</option><option data-key="mambo" data-scope="false">Mambo</option><option data-key="melodic_house" data-scope="false">Melodic House</option><option data-key="mexican_reggaeton" data-scope="false">Mexican Reggaeton</option><option data-key="neo_soul_related" data-scope="false">Neo-Soul-related</option><option data-key="new_age" data-scope="false">New Age</option><option data-key="pianist" data-scope="false">PIANIST</option><option data-key="pluggnb" data-scope="false">PluggnB</option><option data-key="rage" data-scope="false">Rage (rap)</option><option data-key="regional_electronic_hybrids" data-scope="false">Regional Electronic Hybrids</option><option data-key="reparto" data-scope="false">Reparto</option><option data-key="rhythm_and_blues" data-scope="false">Rhythm and Blues</option><option data-key="rock" data-scope="false" selected>ROCK</option><option data-key="rumba" data-scope="false">Rumba</option><option data-key="salsa" data-scope="false">Salsa</option><option data-key="samba" data-scope="false">Samba</option><option data-key="shoegaze" data-scope="false">Shoegaze</option><option data-key="soul" data-scope="false">Soul</option><option data-key="speed_garage" data-scope="false">Speed Garage</option><option data-key="spiritual" data-scope="false">Spiritual</option><option data-key="swing" data-scope="false">Swing</option><option data-key="synthwave" data-scope="false">Synthwave</option><option data-key="techno" data-scope="false">Techno</option><option data-key="three_step" data-scope="false">3-Step</option><option data-key="traditional_country" data-scope="false">Traditional Country</option><option data-key="trance" data-scope="false">Trance</option><option data-key="trip_hop" data-scope="false">Trip-Hop</option><option data-key="two_step" data-scope="false">Two-Step</option><option data-key="waltz" data-scope="false">WALTZ</option><option data-key="world_music" data-scope="true">World / World Music</option></select></label>
+<div class="status" id="engineStatus">AI COMPOSITION: CONNECTION NOT CHECKED</div>
+<div class="row"><button id="checkConnection" type="button">CHECK CONNECTION</button></div>
+<div class="status" id="connectionStatus" role="status">Local catalog: 87 genres. Live Composer catalog not verified.</div><div class="note" id="lastMusicStatus" role="status">No completed recording received.</div><div class="note" id="genreScopeStatus" role="status"></div>
+<div class="status" id="composeProgress" hidden aria-live="polite"><strong id="composeProgressTitle"></strong><div id="composeProgressTime"></div></div>
+<div class="row"><button class="primary" id="createMusic">CREATE NEW MUSIC</button><button id="playMusic">▶ PLAY MUSIC</button><button id="stopMusic">■ STOP MUSIC</button><button id="recordMusic">● RECORD</button></div>
+<div class="status" id="musicStatus" role="status">MUSIC: SELECT CREATE NEW MUSIC</div>
+<div class="note">The Control Panel does not generate, synthesize, sample, arrange, or render music. CREATE NEW MUSIC sends the selected genre/style and tuning-reference request with the selected Portal 3 MUSIC or BOTH route directly to the AI Composition — Sandbox composing section, which is the sole music and sound authority. PLAY, STOP, and RECORD operate only on completed AI Composition audio returned to the panel.</div></section>
+<section class="card"><h2>OUTPUT</h2>
 <div class="note"><strong>AUDIO OUTPUT:</strong> Choose a browser/OS audio device when supported. Otherwise PLAY MUSIC follows this phone/computer's current system media output.</div>
-<div class="row"><button id="chooseAudioDevice" class="primary">CHOOSE AUDIO DEVICE</button><button hidden id="applyOutput" class="primary">APPLY OUTPUT</button></div>
-<div id="deviceChooserStatus" class="note">Device chooser: checking browser support…</div>
-<div id="outputStatus" class="status">OUTPUT: SYSTEM MEDIA OUTPUT</div>
+<div class="row"><button class="primary" id="chooseAudioDevice">CHOOSE AUDIO DEVICE</button><button class="primary" id="applyOutput">APPLY OUTPUT</button></div>
+<div class="note" id="deviceChooserStatus">Device chooser: checking browser support…</div>
+<div class="status" id="outputStatus">OUTPUT: SYSTEM MEDIA OUTPUT</div>
 </section>
-
-<section class="card"><h2>LIVE SIGNAL PATH</h2><div id="livePath" class="path">Library → Rack: waiting<br>P1: OFF<br>P2: WAITING<br>P3: OFF</div></section>
-</div>
-
-
+<section class="card"><h2>PHONE / PANEL</h2><div class="row"><button id="installApp" type="button">INSTALL APP</button><button id="downloadPanel" type="button">DOWNLOAD PANEL</button><button id="printPanel" type="button">PRINT PANEL</button></div><div class="status" id="installStatus" role="status">Installation depends on browser and hosting support.</div></section>
+<section class="card"><h2>LIVE SIGNAL PATH</h2><div class="path" id="livePath">Library → Rack: waiting<br/>P1: OFF<br/>P2: WAITING<br/>P3: OFF</div></section>
 </div>
 <script>
 const libraryData=[
@@ -231,7 +194,8 @@ function update(){
  $("p1Loaded").textContent=loaded?loaded.label:"NONE";$("p1Status").textContent="P1: "+(p1Enabled?"ENABLED • TUNING A="+p1TuningReferenceHz+" Hz":"OFF");
  $("p2Status").textContent=p2Applied?"P2: SETTINGS APPLIED":"P2: "+(p1Enabled?"READY":"WAITING FOR P1");
  $("p3Status").textContent="P3: "+route;
- $("musicStatus").textContent=musicBusy?"MUSIC: "+musicStage:currentComposition?"MUSIC: "+currentComposition.genre+" • READY TO PLAY":"MUSIC: "+$("genre").value+" • SELECT CREATE NEW MUSIC";
+ if(musicBusy)$("musicStatus").textContent="MUSIC: "+musicStage;
+ updateLastMusicStatus();
  $("livePath").innerHTML=`Library → Rack: ${rack[selectedSlot]?.label||"waiting"}<br>P1: ${p1Enabled?(loaded?.label||"ENABLED")+" • A="+p1TuningReferenceHz+" Hz":"OFF"}<br>P2: ${p2Applied?"APPLIED":"WAITING"}<br>P3: ${route}`;
 }
 $("test440").onclick=async()=>{
@@ -255,8 +219,8 @@ $("stopAudio").onclick=()=>{stopAudio();$("audioStatus").textContent="AUDIO: STO
 $("volume").oninput=()=>{$("volText").textContent=$("volume").value+"%";$("player").volume=Number($("volume").value)/100;if(baselineGain&&baselineCtx)baselineGain.gain.setValueAtTime(Number($("volume").value)/100*0.35,baselineCtx.currentTime)};
 $("musicTuning").onchange=()=>{$("tuningStatus").textContent="MUSICAL TUNING: A = "+$("musicTuning").value+" Hz";update()};
 $("search").oninput=renderLibrary;$("clearSlot").onclick=()=>{rack[selectedSlot]=null;renderSlots();update()};
-$("power").onclick=()=>{powered=!powered;$("power").textContent="MASTER POWER: "+(powered?"ON":"OFF");$("systemStatus").textContent="SYSTEM: "+(powered?"ON":"OFF");if(!powered){cancelMusicCreation();stopAudio()}update()};
-$("estop").onclick=()=>{cancelMusicCreation();powered=false;p1Enabled=false;p1TuningReferenceHz=null;p2Applied=false;route="OFF";$("route").value="OFF";stopAudio();$("power").textContent="MASTER POWER: OFF";$("systemStatus").textContent="SYSTEM: EMERGENCY STOP";update()};
+$("power").onclick=()=>{powered=!powered;$("power").textContent="POWER: "+(powered?"ON":"OFF");$("systemStatus").textContent="SYSTEM: "+(powered?"ON":"OFF");if(!powered){cancelMusicCreation();stopAudio()}update()};
+$("estop").onclick=()=>{cancelMusicCreation();powered=false;p1Enabled=false;p1TuningReferenceHz=null;p2Applied=false;route="OFF";$("route").value="OFF";stopAudio();$("power").textContent="POWER: OFF";$("systemStatus").textContent="SYSTEM: EMERGENCY STOP";update()};
 $("loadP1").onclick=()=>{if(!rack[selectedSlot]){$("p1Status").textContent="P1: SELECT/ASSIGN A SLOT FIRST";return}loaded=rack[selectedSlot];p1Enabled=false;p1TuningReferenceHz=null;p2Applied=false;route="OFF";$("route").value="OFF";update()};
 function loadSweepSource(){
  const a=Number($("sweepStart").value),b=Number($("sweepEnd").value),d=Number($("sweepDuration").value);
@@ -290,23 +254,33 @@ $("pauseSweep").onclick=async()=>{
 };
 $("stopSweep").onclick=()=>{stopAudio();$("sweepStatus").textContent="SWEEP: STOPPED • READY"};
 
-$("enableP1").onclick=()=>{if(!powered){$("p1Status").textContent="P1: TURN MASTER POWER ON FIRST";return}if(!loaded){$("p1Status").textContent="P1: LOAD A SOURCE FIRST";return}p1TuningReferenceHz=Number($("musicTuning").value);p1Enabled=true;p2Applied=false;route="OFF";$("route").value="OFF";update()};
+$("enableP1").onclick=()=>{
+ if(p1Enabled){p1Enabled=false;p2Applied=false;route="OFF";$("route").value="OFF";stopAudio();$("enableP1").textContent="PORTAL 1: OFF — TURN ON";update();return}
+ if(!powered){$("p1Status").textContent="P1: TURN MASTER POWER ON FIRST";return}
+ // Portal 1 activation is independent of individual rack slots and sweep loading.
+ p1TuningReferenceHz=Number($("musicTuning").value);
+ p1Enabled=true;p2Applied=false;route="OFF";$("route").value="OFF";
+ $("enableP1").textContent="PORTAL 1: ON — TURN OFF";update();
+};
 $("applyP2").onclick=()=>{if(!powered||!p1Enabled){$("p2Status").textContent="P2: WAITING FOR POWERED P1";return}p2Applied=true;update()};
 $("applyP3").onclick=()=>{if(!p2Applied){$("p3Status").textContent="P3: APPLY PORTAL 2 FIRST";return}route=$("route").value;if(route==="OFF"){cancelMusicCreation();stopAudio()}update()};
 $("playFreq").onclick=async()=>{if(!powered){$("freqStatus").textContent="FREQUENCY: TURN MASTER POWER ON";return}if(!loaded||!p1Enabled){$("freqStatus").textContent="FREQUENCY: LOAD AND ENABLE P1";return}if(!p2Applied){$("freqStatus").textContent="FREQUENCY: APPLY PORTAL 2";return}if(route==="OFF"){$("freqStatus").textContent="FREQUENCY: APPLY PORTAL 3 ROUTE";return}if(loaded.type==="sweep"){$("freqStatus").textContent="FREQUENCY: USE START SWEEP";return}const f=hzOf(loaded);const ok=await playTone(f);$("freqStatus").textContent=ok?"FREQUENCY: PLAYING • "+loaded.label+" • ROUTE "+route:"FREQUENCY: AUDIO FAILED"};
 $("stopFreq").onclick=()=>{stopAudio();$("freqStatus").textContent="FREQUENCY: STOPPED"};
+function updateLastMusicStatus(){
+ const previous=currentComposition;
+ $('lastMusicStatus').textContent=previous?'Last completed recording: '+previous.genre+' • '+composeTime(previous.duration_seconds)+(previous.archive_pending?' • Cloud archive pending; WAV can be saved':''):'No completed recording received.';
+}
 $("genre").onchange=()=>{
  cancelMusicCreation();stopAudio();
- if(currentMusicURL?.startsWith('blob:'))URL.revokeObjectURL(currentMusicURL);
- currentMusicURL=null;currentComposition=null;
+ // A new selection is not a new recording. Keep the last completed WAV until replaced.
  update();$("musicStatus").textContent="MUSIC: "+$("genre").value+" SELECTED • CREATE NEW MUSIC";
 };
 let musicBusy=false,musicStage='',musicRequestSerial=0,musicAbort=null,musicTimer=null,controlPanelPlugSerial=0,composeClock=null,composeStartedAt=0;
 function composeTime(seconds){seconds=Math.max(0,Math.floor(seconds));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 function updateComposeProgress(){
  if(!composeStartedAt)return;
- const elapsed=(Date.now()-composeStartedAt)/1000,remaining=120-elapsed;
- $('composeProgressTime').textContent=remaining>0?'Elapsed '+composeTime(elapsed)+' • Estimated ~'+composeTime(remaining)+' remaining':'Elapsed '+composeTime(elapsed)+' • Finishing…';
+ const elapsed=(Date.now()-composeStartedAt)/1000;
+ $('composeProgressTime').textContent='Elapsed '+composeTime(elapsed)+' • Awaiting Composer response';
 }
 function startComposeProgress(label){
  composeStartedAt=Date.now();$('composeProgress').hidden=false;$('composeProgressTitle').textContent=label||'COMPOSING…';updateComposeProgress();
@@ -331,12 +305,36 @@ function compositionAddress(){
  url.search='';url.hash='';url.pathname=url.pathname.replace(/\/(compose|plug|panel|health)\/?$/,'').replace(/\/$/,'')+'/';
  return url.href;
 }
-// The Control Panel has no Composer administration privileges: request music only.
-// This client check prevents accidental additions; the plug enforces it server-side.
+// The Control Panel is request-only. It cannot administer or rewrite AI Composer.
+// The existing shared plug independently enforces this boundary on the server.
+// The embedded selection is a read-only snapshot generated from the protected Composer registry.
+// Never accept an older or different catalog silently. The Plug remains the sole transport.
+const catalogSnapshot=Object.freeze(Array.from($('genre').options,o=>Object.freeze({key:o.dataset.key,name:o.textContent,requires_scope:o.dataset.scope==='true'})));
+function showGenreScope(){const row=catalogSnapshot.find(r=>r.name===$('genre').value);$('genreScopeStatus').textContent=row?.requires_scope?'World Music requires a named tradition or explicit fusion. Scope transport is not yet verified; creation for this selection is blocked.':'';}
+async function requireCurrentCatalog(base,signal){
+ const response=await fetch(new URL('genres',base),{cache:'no-store',signal});
+ if(response.status===404||response.status===405)throw Error('Existing Plug does not expose the live genre catalog (HTTP '+response.status+'). Music creation remains blocked until the catalog can be verified.');
+ if(!response.ok)throw Error('Current catalog unavailable (HTTP '+response.status+')');
+ const catalog=await response.json(),rows=catalog.genres;
+ if(!Array.isArray(rows)||!Number.isInteger(catalog.genre_count)||catalog.genre_count!==rows.length||!rows.every(r=>r&&typeof r.key==='string'&&typeof r.name==='string'&&typeof r.requires_scope==='boolean')||new Set(rows.map(r=>r.key)).size!==rows.length)throw Error('Invalid genre catalog response');
+ if(rows.length!==catalogSnapshot.length)throw Error('Server genres: '+rows.length+' • Expected '+catalogSnapshot.length+'; outdated or incompatible catalog');
+ const byKey=new Map(rows.map(r=>[r.key,r]));
+ if(!catalogSnapshot.every(r=>byKey.get(r.key)?.name===r.name&&byKey.get(r.key)?.requires_scope===r.requires_scope))throw Error('Genre identities or scope requirements differ from the current Composer registry');
+ return rows.length;
+}
+async function checkPanelConnection(){
+ const button=$('checkConnection'),status=$('connectionStatus');if(button.disabled)return;
+ button.disabled=true;status.textContent='Checking existing Plug…';const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),12000);
+ let healthReady=false;
+ try{const base=compositionAddress(),health=await fetch(new URL('health',base),{cache:'no-store',signal:ctl.signal});if(!health.ok)throw Error('Health HTTP '+health.status);if((await health.json()).status!=='COMPOSER_READY')throw Error('Composer not ready');healthReady=true;status.textContent='Plug health passed • Checking live genre identities…';const n=await requireCurrentCatalog(base,ctl.signal);status.textContent='Server genres: '+n+' • All catalog identities match • Master identity and compose delivery not verified.';
+ }catch(e){status.textContent=(healthReady?'Plug health passed; catalog not verified: ':'Connection check incomplete: ')+(e.name==='AbortError'?'request timed out':e.message)+' • Master not verified.';}finally{clearTimeout(timeout);button.disabled=false;}
+}
+$('genre').addEventListener('change',showGenreScope);
+$('checkConnection').onclick=checkPanelConnection;
 const PANEL_COMPOSE_FIELDS=Object.freeze([
  'interface_version','request_id','source','music_engine','destination',
  'entry_path','command','execute','target','mode','genre','portal3_route',
- 'tuning_reference_hz','requested_at'
+ 'tuning_reference_hz','requested_at','delivery_requested'
 ]);
 function checkPanelComposeBoundary(request){
  const keys=Object.keys(request);
@@ -344,7 +342,7 @@ function checkPanelComposeBoundary(request){
     ||request.interface_version!=='COMPOSER_INTERFACE_V1'
     ||request.source!=='Control Panel'||request.music_engine!=='AI_COMPOSITION'
     ||request.destination!=='AI Composition - Sandbox'||request.entry_path!=='/plug'
-    ||request.command!=='compose'||request.execute!=='AICompositionEngine.run'
+    ||request.command!=='compose'||request.execute!=='AICompositionEngine.run'||request.delivery_requested!==true
     ||request.target!=='INTERNAL'||request.mode!=='normal'
     ||!['MUSIC','BOTH'].includes(request.portal3_route)
     ||![432,440].includes(request.tuning_reference_hz)
@@ -353,7 +351,7 @@ function checkPanelComposeBoundary(request){
  }
  return Object.freeze(request);
 }
-function compositionRequest(){return checkPanelComposeBoundary({interface_version:'COMPOSER_INTERFACE_V1',request_id:'cp-'+Date.now()+'-'+(++controlPanelPlugSerial),source:'Control Panel',music_engine:'AI_COMPOSITION',destination:'AI Composition - Sandbox',entry_path:'/plug',command:'compose',execute:'AICompositionEngine.run',target:'INTERNAL',mode:'normal',genre:$('genre').value,portal3_route:route,tuning_reference_hz:Number($('musicTuning').value),requested_at:new Date().toISOString()})}
+function compositionRequest(){return checkPanelComposeBoundary({interface_version:'COMPOSER_INTERFACE_V1',request_id:'cp-'+Date.now()+'-'+(++controlPanelPlugSerial),source:'Control Panel',music_engine:'AI_COMPOSITION',destination:'AI Composition - Sandbox',entry_path:'/plug',command:'compose',execute:'AICompositionEngine.run',target:'INTERNAL',mode:'normal',genre:$('genre').value,portal3_route:route,tuning_reference_hz:Number($('musicTuning').value),requested_at:new Date().toISOString(),delivery_requested:true})}
 function replyReason(reply){const detail=reply?.ai_composition||reply;return detail?.reason||detail?.audio_render?.reason||detail?.error||reply?.error||detail?.status||'Audio output is not ready';}
 function waitForComposer(signal){
  return new Promise((resolve,reject)=>{
@@ -368,6 +366,7 @@ async function sendCompositionRequest(){
  if(!['MUSIC','BOTH'].includes(route)){$('musicStatus').textContent='MUSIC: SELECT MUSIC OR BOTH IN PORTAL 3 AND APPLY ROUTE';return;}
 
  if(musicBusy){$('musicStatus').textContent='MUSIC: WAIT FOR CREATION TO COMPLETE';return;}
+ const chosen=catalogSnapshot.find(r=>r.name===$('genre').value);if(!chosen||chosen.requires_scope){$('musicStatus').textContent='MUSIC: '+(chosen?'NAMED TRADITION OR FUSION REQUIRED; SCOPE TRANSPORT NOT VERIFIED':'SELECT A VALID GENRE');return;}
  const serial=++musicRequestSerial,request=compositionRequest();
  const controller=new AbortController();musicAbort=controller;let timedOut=false;
  musicBusy=true;$('createMusic').disabled=true;musicStage='CONNECTING • '+request.genre;startComposeProgress('CONNECTING TO COMPOSER…');
@@ -380,6 +379,8 @@ async function sendCompositionRequest(){
   const health=await fetch(new URL('health',base).href,{signal:controller.signal,cache:'no-store'});
   let state;try{state=await health.json()}catch(e){throw new Error('The AI Composition service returned an invalid connection response');}
   if(!health.ok||state.status!=='COMPOSER_READY')throw new Error('AI Composition is unavailable: '+replyReason(state));
+  if(serial!==musicRequestSerial)return request;
+  await requireCurrentCatalog(base,controller.signal);
   if(serial!==musicRequestSerial)return request;
   musicStage='COMPOSING • '+request.genre;$('composeProgressTitle').textContent='COMPOSING…';
   $('engineStatus').textContent='AI COMPOSITION: CONNECTED • COMPOSING';
@@ -453,21 +454,42 @@ async function verifiedWav(blob){
  let fmt=null,data=0;
  for(let o=12;o+8<=bytes.byteLength;){const n=v.getUint32(o+4,true),next=o+8+n;if(next>bytes.byteLength)throw new Error('Truncated WAV chunk');const t=tag(o);if(t==='fmt '){if(n<16)throw new Error('Invalid WAV format');fmt={encoding:v.getUint16(o+8,true),channels:v.getUint16(o+10,true),rate:v.getUint32(o+12,true),align:v.getUint16(o+20,true),bits:v.getUint16(o+22,true)};}if(t==='data')data+=n;o=next+(n%2);}
  if(!fmt||![1,3].includes(fmt.encoding)||!fmt.channels||!fmt.rate||!fmt.align||fmt.align!==fmt.channels*fmt.bits/8||!data||data%fmt.align)throw new Error('Invalid or empty PCM output');
- return {blob:new Blob([bytes],{type:'audio/wav'}),sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join(''),duration_seconds:data/(fmt.rate*fmt.align)};
+ return {blob:new Blob([bytes],{type:'audio/wav'}),sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join(''),duration_seconds:data/(fmt.rate*fmt.align),channels:fmt.channels,frames:data/fmt.align,sample_rate:fmt.rate};
+}
+// Mouth output is always outside the Master. Cloud archival and playable delivery
+// are separate outcomes; neither may be confused with an intermediate stem.
+function mouthReceipt(detail){
+ const mouth=detail?.stage==='MOUTH'||String(detail?.status||'').startsWith('MOUTH_');
+ if(!mouth)return null;
+ const archive=detail.generated_audio_archive,render=detail.audio_render;
+ if(detail.audio_rendered!==true||render?.status!=='AUDIO_RENDER_PASS'||render.audio_rendered!==true||render.channels!==2||!Number.isSafeInteger(render.frames)||render.frames<=0||!Number.isSafeInteger(render.sample_rate)||render.sample_rate<=0)throw Error('Mouth has not delivered a verified finished recording');
+ let path,sha256,size,pending=false;
+ if(detail.status==='MOUTH_EXTERNAL_DELIVERY_VERIFIED'&&detail.output_saved===true&&archive?.status==='VERIFIED_EXTERNAL_ARCHIVE'){
+  path=archive.audio_url;sha256=archive.sha256;size=archive.size_bytes;
+  if(!/^\/audio\/archive\/[^?#]+\.wav$/i.test(path||''))throw Error('Invalid archived audio address');
+ }else if(detail.status==='MOUTH_AUDIO_READY_ARCHIVE_PENDING'&&detail.output_saved===false&&detail.local_output_saved===true&&archive?.status==='PENDING_EXTERNAL_STORAGE'&&archive.local_output_preserved===true){
+  path=render.audio_url;sha256=archive.local_output_sha256;size=archive.local_output_size_bytes;pending=true;
+  if(!/^\/audio\/finished_pending_archive\/[a-f0-9]{32}\/[^/?#]+\.wav$/i.test(path||''))throw Error('Invalid separate output address');
+ }else throw Error('Mouth has not delivered a verified finished recording');
+ if(!/^[a-f0-9]{64}$/.test(sha256||'')||render.finished_audio_sha256!==sha256||!Number.isSafeInteger(size)||size<44)throw Error('Incomplete or inconsistent Mouth delivery receipt');
+ return {path,sha256,size,frames:render.frames,rate:render.sample_rate,pending};
 }
 async function acceptCompositionOutput(detail,base,signal,serial=musicRequestSerial){
  if(!detail)return false;
- let blob=detail.audio_blob;
+ const receipt=mouthReceipt(detail);
+ // Never use a nested stem or a temporary path as a completed Mouth recording.
+ let blob=receipt?null:detail.audio_blob;
  if(!(blob instanceof Blob)){
-  const path=findPlugAudioURL(detail,base);if(!path)return false;
+  const path=receipt?new URL(receipt.path,base||compositionAddress()).href:findPlugAudioURL(detail,base);if(!path)return false;
   const url=new URL(path),allowed=new URL(base||compositionAddress());
   if(url.origin!==allowed.origin||!url.pathname.startsWith('/audio/')||url.username||url.password)throw new Error('Unexpected audio output address');
   const response=await fetch(url.href,{cache:'no-store',signal});if(!response.ok)throw new Error('Audio download failed (HTTP '+response.status+')');blob=await response.blob();
  }
  const checked=await verifiedWav(blob);if(serial!==musicRequestSerial)return false;
+ if(receipt&&(checked.sha256!==receipt.sha256||checked.blob.size!==receipt.size||checked.channels!==2||checked.frames!==receipt.frames||checked.sample_rate!==receipt.rate))throw Error('Mouth audio integrity mismatch');
  if(currentMusicURL?.startsWith('blob:'))URL.revokeObjectURL(currentMusicURL);
- currentMusicURL=URL.createObjectURL(checked.blob);currentComposition={...detail,genre:detail.genre||$('genre').value,audio_blob:checked.blob,audio_sha256:checked.sha256,duration_seconds:checked.duration_seconds,playback_source:'VERIFIED_AI_COMPOSITION_RETURN'};
- $('engineStatus').textContent='AI COMPOSITION: COMPLETE WAV VERIFIED';$('musicStatus').textContent='MUSIC: '+currentComposition.genre+' • READY TO PLAY';return true;
+ currentMusicURL=URL.createObjectURL(checked.blob);currentComposition={...detail,genre:detail.genre||$('genre').value,audio_blob:checked.blob,audio_sha256:checked.sha256,duration_seconds:checked.duration_seconds,archive_pending:!!receipt?.pending,playback_source:'VERIFIED_AI_COMPOSITION_RETURN'};updateLastMusicStatus();
+ $('engineStatus').textContent=receipt?'AI COMPOSITION: MOUTH AUDIO RECEIPT VERIFIED':'AI COMPOSITION: WAV STRUCTURE VERIFIED • SOURCE RECEIPT NOT CHECKED';$('musicStatus').textContent='MUSIC: '+currentComposition.genre+' • READY TO PLAY'+(receipt?.pending?' • ARCHIVE PENDING':'');return true;
 }
 window.addEventListener('ai-composition-output',e=>acceptCompositionOutput(e.detail).catch(err=>{$('musicStatus').textContent='MUSIC OUTPUT ERROR: '+err.message}));
 window.addEventListener('message',e=>{let origin;try{origin=new URL(compositionAddress()).origin}catch(err){return}if(e.origin!==origin)return;if(e.data&&e.data.type==='AI_COMPOSITION_OUTPUT')acceptCompositionOutput(e.data).catch(err=>{$('musicStatus').textContent='MUSIC OUTPUT ERROR: '+err.message})});
@@ -489,7 +511,7 @@ $("playMusic").onclick=async()=>{
  try{await routePlayerToSelectedOutput();if(serial!==playbackSerial)return;await p.play();if(serial!==playbackSerial){p.pause();return}$("audioStatus").textContent="AUDIO: PLAYING • MUSIC";$("musicStatus").textContent="MUSIC: PLAYING • "+(currentComposition.genre||$("genre").value)}catch(e){$("musicStatus").textContent="MUSIC PLAYBACK ERROR: "+(e.message||e)}
 };
 $("stopMusic").onclick=()=>{cancelMusicCreation();stopAudio();$("musicStatus").textContent="MUSIC: STOPPED"};
-$('recordMusic').textContent='● RECORD';
+$('recordMusic').textContent='● RECORD / SAVE MUSIC';
 $('recordMusic').onclick=()=>{
  if(!powered||!['MUSIC','BOTH'].includes(route)){$('musicStatus').textContent='MUSIC: TURN POWER ON / SELECT MUSIC ROUTE';return}
  if(!currentComposition?.audio_blob){$('musicStatus').textContent='MUSIC: CREATE A VERIFIED COMPOSITION FIRST';return}
@@ -502,13 +524,14 @@ const settingsKey='ai-composer-external-panel-settings';
 const settingIds=['musicTuning','genre','sigDiag','physDiag','medDiag','route','volume','sweepStart','sweepEnd','sweepDuration'];
 function saveSelections(){try{localStorage.setItem(settingsKey,JSON.stringify({values:Object.fromEntries(settingIds.map(id=>[id,$(id).value])),rack:rack.map(x=>x?.id||null),selectedSlot}));}catch(e){}}
 function applySelections(){
- if(loaded?.type!=='sweep')loaded=rack[selectedSlot]||null;p1Enabled=powered&&!!loaded;p1TuningReferenceHz=Number($('musicTuning').value);p2Applied=p1Enabled;route=$('route').value;if(!powered||route==='OFF'){cancelMusicCreation();stopAudio()}else if(!['MUSIC','BOTH'].includes(route)){cancelMusicCreation();if(activePlayback==='music'){stopAudio();$('musicStatus').textContent='MUSIC: STOPPED • MUSIC ROUTE CLOSED'}}
+ if(loaded?.type!=='sweep')loaded=rack[selectedSlot]||null;p1Enabled=powered&&p1Enabled;p1TuningReferenceHz=Number($('musicTuning').value);p2Applied=p1Enabled;route=$('route').value;if(!powered||route==='OFF'){cancelMusicCreation();stopAudio()}else if(!['MUSIC','BOTH'].includes(route)){cancelMusicCreation();if(activePlayback==='music'){stopAudio();$('musicStatus').textContent='MUSIC: STOPPED • MUSIC ROUTE CLOSED'}}
+ $('enableP1').textContent=p1Enabled?'PORTAL 1: ON — TURN OFF':'PORTAL 1: OFF — TURN ON';
  $('tuningStatus').textContent='MUSICAL TUNING: A = '+$('musicTuning').value+' Hz';
  update();saveSelections();
 }
 try{
  const saved=JSON.parse(localStorage.getItem(settingsKey)||'null');
- if(saved){for(const id of settingIds){if(saved.values?.[id]!==undefined)$(id).value=saved.values[id];}
+ if(saved){for(const id of settingIds){if(saved.values?.[id]!==undefined){if(id!=='genre'||catalogSnapshot.some(r=>r.name===saved.values[id]))$(id).value=saved.values[id];}}
  if(Array.isArray(saved.rack))saved.rack.slice(0,12).forEach((id,i)=>rack[i]=libraryData.find(x=>x.id===id)||null);
  if(Number.isInteger(saved.selectedSlot)&&saved.selectedSlot>=0&&saved.selectedSlot<12)selectedSlot=saved.selectedSlot;
  }else{$('route').value='MUSIC';}
@@ -521,9 +544,8 @@ $('power').addEventListener('click',applySelections);
 $('estop').addEventListener('click',saveSelections);
 
 $('volume').dispatchEvent(new Event('input'));
-renderLibrary();renderSlots();applySelections();
-</script>
-<script>
+renderLibrary();renderSlots();applySelections();showGenreScope();$('musicStatus').textContent='MUSIC: '+$('genre').value+' • SELECT CREATE NEW MUSIC';
+</script><script>
 function fitPhonePanel(){
  const height=window.visualViewport?.height||window.innerHeight;
  if(Number.isFinite(height)&&height>0)document.documentElement.style.setProperty('--panel-height',Math.floor(height)+'px');
@@ -547,14 +569,12 @@ installButton.addEventListener('click',async()=>{
 document.getElementById('downloadPanel').addEventListener('click',async()=>{
  try{
  const content=location.protocol==='file:'?originalPanelHTML:await fetch(location.pathname,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Download failed');return r.text()});
- const blob=new Blob([content],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Control-Panel-October10-Design-Fixed.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ const blob=new Blob([content],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Control_Panel.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  installStatus.textContent='Panel file downloaded. Music creation needs an internet connection.';
  }catch(e){installStatus.textContent='Download failed: '+e.message;}
 });
-
+document.getElementById('printPanel').addEventListener('click',()=>window.print());
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
  window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(()=>{installStatus.textContent='Installation is unavailable here. Open the online panel in Chrome.';}));
 }
-</script>
-</div>
-</body></html>
+</script><div id="musicPanel" style="display:none"></div><div id="outputPanel" style="display:none"></div></body></html>
