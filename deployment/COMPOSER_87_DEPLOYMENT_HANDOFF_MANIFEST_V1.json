@@ -1,0 +1,12 @@
+{
+  "schema": "COMPOSER_87_DEPLOYMENT_HANDOFF_MANIFEST_V1",
+  "date": "2026-12-28",
+  "authority": "87_ONLY",
+  "legacy_55_used": false,
+  "validated_master": {"library_file": "ACTIVE_MASTER.json", "library_file_id": "libfile_c6675e6652908191a8bf9852290ea848", "version": 266},
+  "profile_artifact": "NORMALIZED_87_PROFILE_CONTENT_REPAIRED_V1(1).json",
+  "profile_sha256": "54613e6fae22c472adc00f6eedff38d03c362aa2a9ddcaf91e70654390962832",
+  "validation_receipts": ["GENRE_87_REPAIRED_PROFILE_VALIDATION_RECEIPT_V1.json", "COMPOSER_87_FULL_BRAIN_MOUTH_EAR_BRAIN_SMOKE_RECEIPT_V1.json", "COMPOSER_87_RESOURCE_ENSEMBLE_EAR_RECEIPT_V1.json"],
+  "deployment_status": "REVIEW_BRANCH_HANDOFF_ONLY",
+  "note": "Manifest only; no production deployment or auto-deploy approval."
+}
